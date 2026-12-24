@@ -1,0 +1,59 @@
+Subiekt Nexo Assistant
+Licencja wyłącznie do celów rekrutacyjnych
+
+Copyright © 2026 MatMark. Wszelkie prawa zastrzeżone.
+
+1. Cel i zakres
+
+Autor udziela podmiotowi, któremu udostępnił projekt w ramach rekrutacji,
+nieodpłatnej, niewyłącznej i nieprzenoszalnej licencji bez prawa udzielania
+sublicencji. Licencja służy wyłącznie ocenie kandydatury autora w tej
+rekrutacji. Obowiązuje na całym świecie przez czas trwania tej oceny.
+
+Licencja obejmuje kod, dokumentację i pozostałe materiały projektu
+w zakresie, w jakim autorowi przysługują do nich prawa.
+
+2. Dozwolone czynności
+
+Podmiot prowadzący rekrutację może udostępnić projekt osobom bezpośrednio
+zaangażowanym w ocenę kandydatury autora. W zakresie potrzebnym do tej
+oceny licencja zezwala tym osobom na następujące czynności.
+
+- Pobieranie, przeglądanie i analizowanie kodu oraz dokumentacji.
+- Tworzenie niezbędnych kopii cyfrowych, w tym kopii w pamięci komputera,
+  obrazów i kontenerów Docker.
+- Kompilowanie, konfigurowanie, uruchamianie, wyświetlanie i testowanie
+  projektu w niepublicznym środowisku testowym z danymi demonstracyjnymi.
+- Omawianie i prezentowanie działania projektu w gronie osób uczestniczących
+  w tej ocenie oraz autora.
+
+W kopiach należy zachować treść licencji i oznaczenia autorstwa.
+
+3. Ograniczenia
+
+Każde użycie wykraczające poza powyższy zakres wymaga uprzedniej,
+odrębnej zgody autora. Poniżej wymieniono przykłady takich zastosowań.
+
+- Wdrożenie produkcyjne i obsługa rzeczywistych procesów biznesowych.
+- Sprzedaż, wynajem lub świadczenie usług z wykorzystaniem projektu.
+- Publikowanie i przekazywanie projektu lub jego części poza grono
+  osób wskazanych w punkcie 2.
+- Modyfikowanie kodu, tworzenie opracowań i włączanie fragmentów
+  projektu do innych produktów lub narzędzi wewnętrznych.
+- Wykorzystywanie projektu jako zadania dla innych kandydatów.
+
+4. Zakończenie oceny
+
+Po zakończeniu oceny kandydatury należy zaprzestać korzystania z projektu
+i usunąć utworzone kopie, w tym obrazy i kontenery zawierające projekt.
+Kopie, których zachowanie jest wymagane prawem, można przechowywać
+wyłącznie w wymaganym zakresie i przez wymagany okres.
+
+5. Prawa osób trzecich
+
+Biblioteki, modele, oprogramowanie i materiały innych podmiotów, w tym
+produkty, SDK i dokumentacja InsERT, podlegają własnym warunkom. Niniejsza
+licencja nie udziela dodatkowych praw do tych elementów.
+
+Licencja nie ogranicza uprawnień wynikających z bezwzględnie obowiązujących
+przepisów prawa.

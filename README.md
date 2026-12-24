@@ -1,5 +1,10 @@
 # Subiekt Nexo Assistant
 
+> **[Licencja wyłącznie do celów rekrutacyjnych](LICENSE)**
+> Projekt można przeglądać, uruchamiać i testować wyłącznie w celu oceny
+> kandydatury autora. Wdrożenie produkcyjne, dalsze rozpowszechnianie
+> i wykorzystanie kodu w innych projektach wymagają odrębnej zgody autora.
+
 **[Szybki start z Docker Compose](QUICKSTART.md)** zawiera polecenia pierwszej
 instalacji i codziennego uruchamiania Vue, API, modelu oraz usług MCP.
 
