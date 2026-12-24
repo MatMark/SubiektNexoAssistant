@@ -10,6 +10,135 @@ z pgvector. Interfejs Vue jest częścią obrazu FastAPI. Opcjonalny adapter C#
 obsługuje zatwierdzoną zmianę nazwy produktu przez Sferę na Windows.
 Model ma dostęp wyłącznie do odczytu. Domyślnie zapisy są wyłączone.
 
+## Jak działa system
+
+W typowej instalacji Docker Compose uruchamia FastAPI, oba serwery MCP, lokalny
+model i PostgreSQL. SQL Server z bazą nexo działa poza Compose. Poniżej strzałki
+wskazują, kto inicjuje połączenie. Linie przerywane oznaczają opcjonalne ścieżki.
+
+```mermaid
+flowchart TB
+    UI["Przeglądarka · Vue 3"]
+    subgraph compose["Docker Compose"]
+        Vite["frontend · Vite"]
+        API["api · FastAPI<br/>autoryzacja i klient MCP"]
+        State[("SQLite<br/>historia, audyt, zlecenia")]
+        LLM["llm · Ollama<br/>Qwen3"]
+        ERP["erp · MCP ERP"]
+        KB["knowledge<br/>MCP Knowledge"]
+        Import["index · importer<br/>podział tekstu i wektory E5"]
+        PG[("db · PostgreSQL<br/>pgvector i tekst")]
+    end
+    Docs["Pliki SDK i instrukcje<br/>data/docs"]
+    Worker["Windows · adapter C#"]
+    SDK["Sfera · InsERT nexo"]
+    SQL[("Microsoft SQL Server<br/>baza Subiekta nexo")]
+
+    UI -->|HTTP 18080| API
+    UI -.->|profil dev · 5173| Vite
+    Vite -.->|proxy HTTP| API
+    API -->|historia i stan| State
+    API -->|Chat Completions| LLM
+    API -->|MCP HTTP| ERP
+    API -->|MCP HTTP| KB
+    ERP -->|ODBC · SELECT| SQL
+    KB -->|odczyt indeksu| PG
+    Import -->|odczyt plików| Docs
+    Import -->|budowa indeksu| PG
+    Worker -.->|pobranie zlecenia i wynik| API
+    Worker -.->|SDK| SDK
+    SDK -.->|zatwierdzony zapis| SQL
+```
+
+### Od pytania do odpowiedzi
+
+1. Vue wysyła pytanie, źródło i opcjonalny identyfikator rozmowy do `POST /api/chat`.
+   FastAPI sprawdza token, odczytuje do trzech poprzednich tur z SQLite i pobiera
+   z MCP katalog narzędzi dostępnych dla tej roli i źródła.
+2. FastAPI wysyła kontekst i opisy narzędzi do modelu. Model może odpowiedzieć
+   od razu, poprosić o szczegóły albo wskazać do trzech wywołań. Backend sprawdza
+   nazwy i argumenty przed wysłaniem żądań do MCP.
+3. **Dane firmy.** MCP ERP wykonuje ustalony, parametryzowany odczyt SQL. Dla
+   `stock` i `turnover` backend formatuje liczby bezpośrednio z wierszy MCP.
+   Dla pozostałych odczytów model dostaje do dziesięciu wierszy na wywołanie.
+4. **Dokumentacja.** Jednorazowy importer przygotowuje indeks z `data/docs`.
+   Przy pytaniu MCP Knowledge tworzy wektor E5, łączy wyniki wyszukiwania
+   tekstowego i wektorowego, po czym zwraca fragmenty wraz ze źródłami.
+   FastAPI przekazuje je modelowi do opracowania odpowiedzi.
+5. FastAPI zapisuje udaną turę z wynikami narzędzi w SQLite. Vue wyświetla
+   odpowiedź, tabele i fragmenty źródeł. Audyt rejestruje również błędy.
+   Lista rozmów, wyszukiwanie tytułów i usuwanie historii działają bez modelu i MCP.
+
+### Zmiana nazwy produktu
+
+Użytkownik z tokenem operatora uruchamia tę operację przyciskiem w tabeli produktów.
+Adapter Windows sam pobiera zatwierdzone zlecenia. Model nie otrzymuje narzędzia zapisu
+ani danych logowania do Sfery.
+
+```mermaid
+sequenceDiagram
+    actor User as Operator w Vue
+    participant API as FastAPI
+    participant ERP as MCP ERP
+    participant DB as SQLite
+    participant C as Adapter .NET
+    participant S as Sfera
+    User->>API: Wybór produktu i nowej nazwy
+    API->>ERP: product_snapshot
+    ERP-->>API: Baza, symbol, nazwa i wersja z SQL
+    API->>DB: Zapis podglądu i zdarzenia
+    API-->>User: Podgląd do potwierdzenia
+    alt Anulowanie
+        User->>API: Anuluj
+        API->>DB: Zamknięcie zlecenia
+    else Zatwierdzenie
+        User->>API: Zatwierdź zapis
+        API->>DB: Zgoda na wykonanie
+        C->>API: Pobierz zlecenie dla wskazanej bazy
+        API->>DB: Jednorazowe przydzielenie zlecenia
+        API-->>C: Zlecenie z wersją rekordu
+        C->>S: Logowanie i odczyt produktu
+        opt Zgodna wersja, dane i ważny termin
+            C->>S: Ustaw nazwę i wywołaj Zapisz()
+        end
+        C->>API: Wynik operacji
+        API->>DB: Aktualizacja stanu i audytu
+        User->>API: Sprawdź stan
+        API-->>User: Wynik lub informacja o braku potwierdzenia
+    end
+```
+
+Przy braku wyniku sprawdź kartotekę w nexo. Szczegóły opisuje
+[procedura zapisu przez Sferę](#zmiana-nazwy-produktu-przez-sferę).
+
+### Połączenia i porty
+
+| Klient | Adres docelowy w typowej instalacji | Zastosowanie |
+| --- | --- | --- |
+| Przeglądarka | `127.0.0.1:18080` → `api:8000` | Gotowe Vue, `/api/*` i `/health` |
+| Przeglądarka w profilu `dev` | `127.0.0.1:5173` → `frontend:5173` | Vite przekazuje `/api` i `/health` do `api:8000` |
+| FastAPI | `http://llm:11434/v1` | Lokalny model w profilu `local` lub inny adres z `LLM_BASE_URL` |
+| Klient MCP w FastAPI | `http://erp:8000/mcp`, `http://knowledge:8000/mcp` | Odczyty biznesowe i wyszukiwanie dokumentacji |
+| MCP ERP | `host.docker.internal` i port z `ERP_ODBC` | Odczyt nexo z SQL Server na hoście |
+| MCP Knowledge i importer | `db:5432` | Baza `nexo` w PostgreSQL, osobne konta do odczytu i importu |
+| Adapter Windows | `127.0.0.1:18080/api/sfera/*` | Pobieranie i rozliczanie zleceń z tokenem adaptera |
+| Adapter przez SDK | `SFERA_SERVER` i `SFERA_DATABASE` | Logowanie Windows do SQL i operatora do nexo |
+
+W [wariancie z logowaniem Windows](#wariant-z-logowaniem-windows-do-sql-server)
+FastAPI uruchamia MCP ERP jako proces przez stdio. Z hosta łączy się z Ollamą na
+`127.0.0.1:11435` i z MCP Knowledge na `127.0.0.1:18081`.
+
+### Gdzie szukać kodu
+
+| Katalog | Zawartość |
+| --- | --- |
+| [assistant](assistant/README.md) | FastAPI, model, MCP, historia, zlecenia i indeksowanie |
+| [frontend](frontend/README.md) | Vue, [kod aplikacji](frontend/src/README.md), [grafiki](frontend/public/README.md) i [testy przeglądarkowe](frontend/tests/README.md) |
+| [sfera](sfera/README.md) | Adapter Windows i integracja z SDK InsERT |
+| [scripts](scripts/README.md) | Konfiguracja środowiska, konta SQL, modelu E5 i adaptera |
+| [tests](tests/README.md) | Testy Pythona i odczyty kontrolne z bazy demo |
+| [evaluation](evaluation/README.md) | Pytania wzorcowe oraz pomiary ERP i RAG |
+
 ## Konfiguracja lokalna
 
 W katalogu repozytorium wykonaj `python scripts/init_env.py`. Skrypt utworzy
