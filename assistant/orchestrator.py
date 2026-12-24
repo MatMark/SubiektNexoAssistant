@@ -13,6 +13,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
+from assistant import product_chat
 from assistant.reports import REPORTS, render
 
 ERP = frozenset({"products", "stock", "contractors", "orders", "sales", "turnover"})
@@ -140,7 +141,23 @@ def for_model(result):
     return result
 
 
-async def answer(question, history, role, audit, source="auto"):
+async def answer(question, history, role, audit, source="auto", *, can_rename=False):
+    lookup = product_chat.parse(question, history)
+    if lookup:
+        if role != "operator" or source == "knowledge":
+            return {
+                "answer": "Dostęp do kartoteki wymaga tokenu operatora i źródła Subiekt nexo lub Wszystkie źródła.",
+                "evidence": [],
+            }
+        if not lookup.symbol:
+            return {
+                "answer": "Podaj dokładny symbol produktu, np. „Zmień nazwę produktu ABC123 na Nowa nazwa”.",
+                "evidence": [],
+            }
+        audit.append("products")
+        data = await invoke("products", {"term": lookup.symbol})
+        return product_chat.reply(lookup, data, can_rename)
+
     tools = await catalog(role, source)
     today = datetime.now(ZoneInfo("Europe/Warsaw")).date()
     policy = SYSTEM

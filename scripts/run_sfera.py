@@ -12,13 +12,17 @@ env = dotenv_values(root / ".env")
 exe = root / "sfera/bin/Release/net8.0-windows10.0.17763.0/win-x64/SferaAdapter.exe"
 if env.get("SFERA_WRITES") != "1":
     raise SystemExit("Zapis wyłączony w .env.")
-if not exe.is_file() or not os.getenv("NEXO_SDK"):
-    raise SystemExit("Ustaw NEXO_SDK i skompiluj adapter w trybie Release.")
+sdk = os.getenv("NEXO_SDK") or env.get("NEXO_SDK")
+if not sdk or not (Path(sdk) / "Bin/InsERT.Moria.Sfera.dll").is_file():
+    raise SystemExit("Ustaw NEXO_SDK w .env lub w PowerShell na katalog SDK nexo.")
+if not exe.is_file():
+    raise SystemExit("Skompiluj adapter w trybie Release według instrukcji z README.")
 settings = {
     key: env.get(key) for key in ("SFERA_WRITES", "SFERA_TOKEN", "SFERA_SERVER", "SFERA_DATABASE")
 }
 if not all(settings.values()):
     raise SystemExit("Uzupełnij konfigurację SFERA_* w .env.")
+settings["NEXO_SDK"] = sdk
 settings["SFERA_OPERATOR"] = input("Login operatora nexo > ").strip()
 settings["SFERA_PASSWORD"] = getpass("Hasło operatora nexo > ")
 process_env = {

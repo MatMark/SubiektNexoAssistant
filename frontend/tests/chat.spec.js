@@ -182,6 +182,59 @@ test('błąd usuwania na telefonie pozwala spróbować ponownie bez utraty szkic
   await expect(page.locator('textarea')).toHaveValue('Nowy szkic')
 })
 
+test('polecenie w czacie uzupełnia nazwę, a brak adaptera jest widoczny przed decyzją', async ({
+  page
+}) => {
+  await setup(page, 'operator')
+  await login(page)
+  const product = { id: 100009, symbol: 'PEFLEUR15', name: 'Fleur 15ml perfumy toalet.' }
+  const proposed = 'Pefleur 15 test'
+  await page.route('**/api/chat', (route) =>
+    route.fulfill({
+      json: {
+        answer: 'Propozycja zmiany',
+        conversation_id: id,
+        evidence: [
+          {
+            tool: 'products',
+            arguments: { term: product.symbol },
+            data: { rows: [product] },
+            suggested_name: proposed
+          }
+        ]
+      }
+    })
+  )
+  const calls = []
+  await page.route(/\/api\/renames(?:\/|$)/, (route) => {
+    const request = route.request()
+    calls.push(request.postDataJSON())
+    return route.fulfill({
+      json: {
+        ...request.postDataJSON(),
+        id,
+        status: request.url().endsWith('/decision') ? 'cancelled' : 'preview',
+        adapter_seen: false,
+        expires: Date.now() / 1000 + 300
+      }
+    })
+  })
+  await page.locator('textarea').fill('Zmień jego nazwę na "Pefleur 15 test"')
+  await page.locator('.send').click()
+  await page.getByRole('button', { name: 'Zmień nazwę' }).click()
+  await expect(page.getByLabel('Nowa nazwa')).toHaveValue(proposed)
+  expect(calls).toEqual([])
+  await page.getByText('Pokaż podgląd').click()
+  await expect(page.getByRole('alert')).toContainText('Brak kontaktu z adapterem')
+  await expect(page.locator('.diff')).toContainText(product.name)
+  await page.getByRole('button', { name: 'Anuluj' }).click()
+  await expect(page.locator('.rename')).not.toBeVisible()
+  expect(calls).toEqual([
+    { product_id: product.id, symbol: product.symbol, old_name: product.name, new_name: proposed },
+    { approve: false }
+  ])
+})
+
 test('zmiana wymaga osobnego zatwierdzenia po podglądzie', async ({ page }) => {
   await setup(page, 'operator')
   const decisions = []

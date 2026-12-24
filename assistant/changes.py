@@ -51,6 +51,7 @@ class Receipt(Payload):
 def configure(app):
     app.state.target = None
     app.state.worker_token = None
+    app.state.last_poll = None
     if os.getenv("SFERA_WRITES") != "1":
         return
     token = os.environ.get("SFERA_TOKEN", "").encode()
@@ -93,8 +94,10 @@ def expire(db, now):
         audit(db, row["id"], row["status"])
 
 
-def public(row):
-    return {key: value for key, value in dict(row).items() if key not in {"owner", "version"}}
+def public(row, state):
+    job = {key: value for key, value in dict(row).items() if key not in {"owner", "version"}}
+    job["adapter_seen"] = state.last_poll is not None and time.monotonic() - state.last_poll < 15
+    return job
 
 
 def recent_events(store):
@@ -138,7 +141,7 @@ async def preview(state, user, draft):
             job,
         )
         audit(db, job["id"], "preview")
-    return public(job)
+    return public(job, state)
 
 
 def inspect_job(state, user, job_id, decision=None):
@@ -167,12 +170,13 @@ def inspect_job(state, user, job_id, decision=None):
                 (status, now + 60, job_id),
             ).fetchone()
             audit(db, job_id, status)
-    return public(row)
+    return public(row, state)
 
 
 def claim(state, target):
     if target != state.target:
         raise HTTPException(409, "Nieprawidłowy cel operacji.")
+    state.last_poll = time.monotonic()
     now = int(time.time())
     with state.store.connect() as db:
         db.execute("BEGIN IMMEDIATE")

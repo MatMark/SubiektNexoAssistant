@@ -4,14 +4,15 @@
 Playwright podstawia odpowiedzi HTTP. Scenariusze nie wymagają SQL Server,
 modelu, tokenów z `.env` ani działającej Sfery.
 
-| Scenariusz | Oczekiwany rezultat |
-| --- | --- |
-| Rozmowa operatora | Widać tabelę ERP, można dopytać i ponownie otworzyć rozmowę |
-| Czytelnik dokumentacji | Dostępne są źródła dokumentacyjne i wylogowanie |
-| Logowanie na telefonie | Szkic pytania pozostaje po próbie logowania |
+| Scenariusz                 | Oczekiwany rezultat                                                          |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| Rozmowa operatora          | Widać tabelę ERP, można dopytać i ponownie otworzyć rozmowę                  |
+| Czytelnik dokumentacji     | Dostępne są źródła dokumentacyjne i wylogowanie                              |
+| Logowanie na telefonie     | Szkic pytania pozostaje po próbie logowania                                  |
 | Usunięcie aktywnej rozmowy | Anulowanie zachowuje treść, potwierdzenie czyści widok i wyniki wyszukiwania |
-| Błąd usuwania na telefonie | Można ponowić próbę, a szkic innej rozmowy pozostaje |
-| Zmiana nazwy produktu | Po podglądzie potrzebna jest osobna decyzja operatora |
+| Błąd usuwania na telefonie | Można ponowić próbę, a szkic innej rozmowy pozostaje                         |
+| Propozycja nazwy z czatu   | Formularz przejmuje nazwę z wiadomości, a podgląd ostrzega o braku adaptera  |
+| Zmiana nazwy produktu      | Po podglądzie potrzebna jest osobna decyzja operatora                        |
 
 ## Uruchamianie
 

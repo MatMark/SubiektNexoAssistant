@@ -9,6 +9,7 @@ osobny moduł. Pełny [schemat połączeń](../README.md#jak-działa-system) pok
 | --- | --- |
 | [api.py](api.py) | FastAPI, weryfikacja tokenów, trasy czatu i zleceń, serwowanie zbudowanego Vue |
 | [orchestrator.py](orchestrator.py) | Kontekst rozmowy, API modelu, katalog MCP i walidacja argumentów wywołań |
+| [product_chat.py](product_chat.py) | Wyszukiwanie po symbolu oraz propozycja nazwy z czatu na podstawie aktualnego odczytu ERP |
 | [reports.py](reports.py) | Formatowanie stanów magazynowych i obrotów bez generowania kwot przez model |
 | [state.py](state.py) | SQLite, rozmowy właściciela tokenu, usuwanie historii, audyt i tabele zleceń |
 | [changes.py](changes.py) | Podgląd zmiany nazwy, decyzja operatora, terminy i obsługa adaptera Sfery |

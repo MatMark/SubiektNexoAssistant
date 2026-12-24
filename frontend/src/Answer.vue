@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { BookOpen, Check, ChevronDown, Copy, Database } from '@lucide/vue'
-import { localDate, tools, type Row, type Turn } from './api'
+import { localDate, tools, type RenameSelection, type Turn } from './api'
 
 const props = defineProps<{ turn: Turn; canRename: boolean }>()
-defineEmits<{ rename: [row: Row] }>()
+defineEmits<{ rename: [selection: RenameSelection] }>()
 const copied = ref('')
 async function copy() {
   try {
@@ -106,7 +106,12 @@ function format(key: string, value: string | number | null) {
             <tbody>
               <tr v-for="(row, i) in item.data.rows" :key="i">
                 <td v-if="canRename && item.tool === 'products'">
-                  <button class="rename-action" @click="$emit('rename', row)">Zmień nazwę</button>
+                  <button
+                    class="rename-action"
+                    @click="$emit('rename', { product: row, suggestedName: item.suggested_name })"
+                  >
+                    Zmień nazwę
+                  </button>
                 </td>
                 <td v-for="key in Object.keys(item.data.rows[0])" :key="key">
                   {{ format(key, row[key]) }}

@@ -52,6 +52,11 @@ flowchart TB
 
 ### Od pytania do odpowiedzi
 
+Wpisanie samego symbolu z literami i cyframi (np. `PEFLEUR15`) uruchamia bezpośrednio
+odczyt `products` przez MCP ERP. FastAPI pokazuje nazwę i ceny z kartoteki.
+Tak samo działa rozpoznane polecenie zmiany nazwy. Pozostałe pytania przechodzą
+przez model według poniższego schematu.
+
 1. Vue wysyła pytanie, źródło i opcjonalny identyfikator rozmowy do `POST /api/chat`.
    FastAPI sprawdza token, odczytuje do trzech poprzednich tur z SQLite i pobiera
    z MCP katalog narzędzi dostępnych dla tej roli i źródła.
@@ -331,10 +336,13 @@ pozostają do sprawdzenia na kopii testowej z odpowiednimi uprawnieniami.
 3. Wpisz dokładne wyniki do `.env` jako `SFERA_SERVER` i `SFERA_DATABASE`.
    Serwer musi być osiągalny po tej nazwie z Windows. Ustaw `SFERA_WRITES=1`.
    Konto odczytu wskazane w `ERP_ODBC` nadal potrzebuje jedynie uprawnień SELECT.
-4. Odtwórz kontenery poleceniem `docker compose --profile local up -d --build --wait`
-   lub zrestartuj backend Windows. Na stacji Windows ze zmienną `NEXO_SDK` w osobnym
-   terminalu wykonaj `uv run --frozen python scripts/run_sfera.py`. Uruchamiaj go wyłącznie
-   przy zaufanym lokalnym API. Zaloguj się ponownie w przeglądarce tokenem operatora.
+4. Sprawdź, czy zmienna `$env:SFERA_WRITES` w PowerShell nie nadpisuje ustawienia z pliku.
+   Odtwórz kontenery poleceniem `docker compose --profile local up -d --build --wait`
+   lub zrestartuj backend Windows. Do uruchomienia adaptera możesz podać `NEXO_SDK`
+   w lokalnym `.env` lub w PowerShell. Kompilacja wymaga zmiennej w PowerShell.
+   W osobnym terminalu Windows uruchom `uv run --frozen python scripts/run_sfera.py`
+   przy zaufanym lokalnym API. Podaj dane operatora nexo w terminalu i pozostaw go
+   otwartego. Odśwież stronę i zaloguj się ponownie tokenem `API_TOKEN`.
 5. Wyszukaj produkt, rozwiń tabelę **Asortyment**, wybierz **Zmień nazwę** i **Pokaż podgląd**.
    Porównaj bazę, symbol, identyfikator oraz obie nazwy. **Anuluj** zamyka zlecenie.
    **Zatwierdź zapis** przekazuje je do wykonania. Zamknięcie okna po potwierdzeniu
@@ -343,6 +351,20 @@ pozostają do sprawdzenia na kopii testowej z odpowiednimi uprawnieniami.
 Do wyłączenia zatrzymaj adapter, ustaw `SFERA_WRITES=0` i odtwórz proces API.
 Token operatora jest wspólny dla wszystkich jego posiadaczy. Włączenie zapisu
 daje każdemu z nich prawo do zatwierdzania tej operacji.
+
+### Propozycja nazwy z czatu
+
+Wybierz **Wszystkie źródła** lub **Subiekt nexo**. Wpisz
+`Zmień nazwę produktu PEFLEUR15 na "Pefleur 15 test"`. Możesz też najpierw podać
+`PEFLEUR15`, a w kolejnej wiadomości napisać `Zmień jego nazwę na "Pefleur 15 test"`.
+Przy odwołaniu do poprzedniego produktu potrzebny jest jednoznaczny wynik.
+
+Backend ponownie sprawdza symbol w ERP. Przy dokładnym dopasowaniu przycisk
+**Zmień nazwę** w tabeli pod odpowiedzią otwiera formularz z proponowaną nazwą.
+Sama wiadomość nie tworzy zlecenia. Wybierz **Pokaż podgląd** i sprawdź obie nazwy.
+Jeżeli widzisz ostrzeżenie o braku kontaktu z adapterem, uruchom go i wybierz
+**Sprawdź ponownie**. Aplikacja sprawdza, czy adapter w ostatnich 15 sekundach pytał
+API o zlecenia dla właściwej bazy. Logowanie w nexo następuje dopiero przy realizacji.
 
 ### Przebieg i ograniczenia
 

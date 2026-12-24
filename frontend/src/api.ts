@@ -3,8 +3,10 @@ export type Source = 'auto' | 'erp' | 'knowledge'
 export type Conversation = { id: string; title: string; updated: string }
 export type DocumentHit = { document: string; source: string; passage: string }
 export type Row = Record<string, string | number | null>
+export type RenameSelection = { product: Row; suggestedName?: string }
 export type Evidence = {
   tool: string
+  suggested_name?: string
   arguments: Row
   data: { rows?: Row[]; truncated?: boolean; results?: DocumentHit[]; scope?: string }
 }

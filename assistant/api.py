@@ -153,7 +153,12 @@ async def chat(payload: Question, request: Request, user: User):
     try:
         async with asyncio.timeout(360):
             result = await orchestrator.answer(
-                payload.question, previous, user.role, tools, payload.source
+                payload.question,
+                previous,
+                user.role,
+                tools,
+                payload.source,
+                can_rename=user.role == "operator" and bool(request.app.state.target),
             )
     except Exception as error:  # noqa: BLE001 - wspólna granica audytu, bez szczegółów SDK w HTTP
         store.record(user, conversation, "failed", tools)

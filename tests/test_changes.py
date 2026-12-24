@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi.testclient import TestClient
 
-from assistant import orchestrator
+from assistant import orchestrator, product_chat
 from assistant.api import app
 
 OP = {"Authorization": "Bearer " + "x" * 48}
@@ -78,6 +78,72 @@ def test_lifecycle_and_audit(client):
     events = client.get("/api/audit", headers=OP).json()
     assert [r["event"] for r in events] == ["saved", "running", "approved", "preview"]
     assert "Balsam" not in str(events)
+
+
+def test_adapter_seen_only_for_correct_target(client, monkeypatch):
+    path = draft(client)
+    assert not client.get(path, headers=OP).json()["adapter_seen"]
+    client.post("/api/sfera/claim", headers=WORKER, json={**TARGET, "database": "inna"})
+    assert not client.get(path, headers=OP).json()["adapter_seen"]
+    assert take(client) is None
+    assert client.get(path, headers=OP).json()["adapter_seen"]
+    monkeypatch.setattr(app.state, "last_poll", app.state.last_poll - 16)
+    assert not client.get(path, headers=OP).json()["adapter_seen"]
+
+
+def test_chat_rename_suggestion_then_preview_and_cancel(client, monkeypatch):
+    product = {
+        "id": 1,
+        "symbol": "B1",
+        "name": "Balsam",
+        "currency": "PLN",
+        "net": "52",
+        "gross": "63.96",
+    }
+    invoke = AsyncMock(side_effect=[{"rows": [product]}, {"rows": [product]}, {"rows": [SNAPSHOT]}])
+    monkeypatch.setattr(orchestrator, "invoke", invoke)
+    first = client.post("/api/chat", json={"question": "B1"}, headers=OP).json()
+    assert "63,96 PLN" in first["answer"]
+    result = client.post(
+        "/api/chat",
+        headers=OP,
+        json={
+            "question": 'Zmień jego nazwę na "Balsam 200 ml"',
+            "conversation_id": first["conversation_id"],
+        },
+    ).json()
+    item = result["evidence"][0]
+    assert item["suggested_name"] == DRAFT["new_name"]
+    assert item["data"]["rows"] == [product]
+    assert [call.args for call in invoke.await_args_list] == [("products", {"term": "B1"})] * 2
+    with app.state.store.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM renames").fetchone()[0] == 0
+    assert decide(client, draft(client), False).json()["status"] == "cancelled"
+    assert take(client) is None
+
+
+def test_rename_requires_identifiable_product():
+    cmd = "Zmień jego nazwę na „Pefleur 15 test”"
+    row = {"id": 9, "symbol": "PEFLEUR15", "name": "Fleur"}
+    legacy = [{"question": "PEFLEUR15", "answer": "Błędna nazwa", "evidence": []}]
+    lookup = product_chat.parse(cmd, legacy)
+    assert lookup == product_chat.parse("Zmień nazwę produktu PEFLEUR15 na Pefleur 15 test", [])
+    assert lookup.name == "Pefleur 15 test" and lookup.symbol == row["symbol"]
+    assert not product_chat.parse(cmd, []).symbol
+    data = {"rows": [row, {**row, "id": 91}]}
+    multiple = [{"question": "Pokaż dane", "evidence": [{"tool": "products", "data": data}]}]
+    assert not product_chat.parse(cmd, multiple).symbol
+    for candidate in (
+        data,
+        {"rows": []},
+        {"rows": [row], "truncated": True},
+        {"rows": [{**row, "symbol": "PEFLEUR150"}]},
+    ):
+        assert "suggested_name" not in product_chat.reply(lookup, candidate, True)["evidence"][0]
+    result = product_chat.reply(
+        product_chat.Lookup("PEFLEUR15", True, "Test", 10), {"rows": [row]}, True
+    )
+    assert "suggested_name" not in result["evidence"][0]
 
 
 def test_denied(client):

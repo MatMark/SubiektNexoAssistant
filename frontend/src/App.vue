@@ -41,7 +41,7 @@ import {
   type Conversation,
   type ResponseData,
   type Role,
-  type Row,
+  type RenameSelection,
   type Source,
   type Turn
 } from './api'
@@ -58,7 +58,7 @@ const titles = {
 const sources = { auto: 'Wszystkie źródła', erp: 'Subiekt nexo', knowledge: 'Dokumentacja' }
 const role = ref<Role>()
 const canRename = ref(false)
-const selected = ref<Row>()
+const selected = ref<RenameSelection>()
 let token = ''
 const online = ref<boolean>()
 const dark = ref(localStorage.getItem('theme') === 'dark')
@@ -556,7 +556,8 @@ onUnmounted(() => {
     <RenameDialog
       v-if="selected && canRename"
       :token="token"
-      :product="selected"
+      :product="selected.product"
+      :suggested-name="selected.suggestedName"
       @close="selected = undefined"
     />
     <dialog

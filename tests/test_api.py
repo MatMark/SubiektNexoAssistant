@@ -168,6 +168,20 @@ def test_late_answer_cannot_restore_deleted_conversation(client, monkeypatch):
     assert client.get("/api/conversations", headers=DOCS).json() == []
 
 
+def test_typed_rename_disabled_or_wrong_role(client, monkeypatch):
+    invoke = AsyncMock(return_value={"rows": [{"id": 9, "symbol": "PEFLEUR15", "name": "Fleur"}]})
+    monkeypatch.setattr(llm, "invoke", invoke)
+    question = "Zmień nazwę produktu PEFLEUR15 na „Pefleur 15 test”"
+    for token, source in [(DOCS, "auto"), (OPERATOR, "knowledge")]:
+        r = client.post("/api/chat", headers=token, json={"question": question, "source": source})
+        assert r.json()["evidence"] == []
+    invoke.assert_not_awaited()
+    result = client.post("/api/chat", headers=OPERATOR, json={"question": question}).json()
+    assert "SFERA_WRITES" in result["answer"]
+    assert "suggested_name" not in result["evidence"][0]
+    invoke.assert_awaited_once_with("products", {"term": "PEFLEUR15"})
+
+
 def test_prompt_limit_preserves_rows():
     result = {"rows": list(range(50))}
     assert llm.for_model(result) == {"truncated": True, "rows": list(range(10))}

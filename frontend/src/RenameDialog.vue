@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ArrowDown, ShieldCheck, X } from '@lucide/vue'
-import { ApiError, events, request, type Row } from './api'
+import { ApiError, events, request, type RenameSelection } from './api'
 
 type Job = {
   id: string
@@ -13,11 +13,12 @@ type Job = {
   new_name: string
   status: string
   expires: number
+  adapter_seen: boolean
 }
-const props = defineProps<{ product: Row; token: string }>()
+const props = defineProps<RenameSelection & { token: string }>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
-const name = ref(String(props.product.name))
+const name = ref(props.suggestedName ?? String(props.product.name))
 const job = ref<Job>()
 const busy = ref(false)
 const error = ref('')
@@ -53,6 +54,12 @@ async function refresh() {
     error.value =
       'Nie udało się sprawdzić stanu. Sprawdź operację w dzienniku i w nexo przed kolejną próbą.'
   }
+}
+
+async function checkAdapter() {
+  busy.value = true
+  await refresh()
+  busy.value = false
 }
 
 async function decide(approve: boolean) {
@@ -111,7 +118,24 @@ onUnmounted(() => {
           <ArrowDown />
           <small>Po zmianie</small><strong>{{ job.new_name }}</strong>
         </div>
-        <template v-if="job.status === 'preview' && !error">
+        <p
+          v-if="!job.adapter_seen && ['preview', 'approved'].includes(job.status)"
+          class="error"
+          role="alert"
+        >
+          Brak kontaktu z adapterem Sfery w ostatnich 15 sekundach. Uruchom na Windows
+          <code>uv run --frozen python scripts/run_sfera.py</code>. Zatwierdzone zlecenie czeka na
+          odbiór przez 60 sekund.
+          <button
+            v-if="job.status === 'preview'"
+            class="recheck"
+            :disabled="busy"
+            @click="checkAdapter"
+          >
+            Sprawdź ponownie
+          </button>
+        </p>
+        <template v-if="job.status === 'preview'">
           <p>
             Potwierdzenie zleci zapis przez Sferę. Podgląd jest ważny do
             {{ new Date(job.expires * 1000).toLocaleTimeString('pl-PL') }}.
@@ -147,6 +171,12 @@ onUnmounted(() => {
 <style scoped>
 .rename {
   overflow-wrap: anywhere;
+}
+.recheck {
+  display: block;
+  margin-top: 6px;
+  color: var(--accent);
+  text-decoration: underline;
 }
 .diff {
   display: grid;
