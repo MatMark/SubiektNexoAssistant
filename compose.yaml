@@ -10,6 +10,31 @@ x-knowledge: &knowledge
       condition: service_healthy
 
 services:
+  # Opcjonalny Vite z odświeżaniem zmian. Gotową aplikację Vue udostępnia też api.
+  frontend:
+    profiles: [dev]
+    build:
+      context: .
+      target: frontend-dev
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    networks: [ui]
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend/src:/ui/src:ro
+      - ./frontend/public:/ui/public:ro
+      - ./frontend/index.html:/ui/index.html:ro
+      - ./frontend/vite.config.js:/ui/vite.config.js:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/health').then(r=>r.json()).then(data=>process.exit(data.service==='api'?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
   api:
     build:
       context: .
@@ -25,7 +50,7 @@ services:
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       LLM_API_KEY: ${LLM_API_KEY:-}
       STATE_DB: /state/chat.sqlite
-    networks: [model, erp, knowledge]
+    networks: [ui, model, erp, knowledge]
     ports:
       - "127.0.0.1:18080:8000"
     volumes:
@@ -108,6 +133,7 @@ services:
       retries: 5
 
 networks:
+  ui: {}
   model: {}
   erp: {}
   knowledge:

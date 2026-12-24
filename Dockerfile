@@ -1,9 +1,20 @@
-FROM node:22-bookworm-slim AS frontend
+FROM node:22-bookworm-slim AS frontend-dev
 WORKDIR /ui
+RUN chown node:node /ui
+USER node
 COPY frontend/package*.json ./
 RUN npm ci --no-fund --no-audit
-COPY frontend ./
+COPY frontend/index.html frontend/tsconfig.json frontend/vite.config.js ./
+COPY frontend/public ./public
+COPY frontend/src ./src
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173", "--strictPort"]
+
+FROM frontend-dev AS frontend
 RUN npm run build
+
+# Eksport plików Vue dla FastAPI uruchamianego na hoście Windows.
+FROM scratch AS frontend-dist
+COPY --from=frontend /ui/dist/ /
 
 FROM python:3.12-slim-bookworm AS base
 COPY --from=ghcr.io/astral-sh/uv:0.10.12 /uv /usr/local/bin/uv

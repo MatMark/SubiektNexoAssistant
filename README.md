@@ -1,5 +1,8 @@
 # Subiekt Nexo Assistant
 
+**[Szybki start z Docker Compose](QUICKSTART.md)** zawiera polecenia pierwszej
+instalacji i codziennego uruchamiania Vue, API, modelu oraz usług MCP.
+
 Asystent do rozmowy o danych Subiekta nexo i dokumentacji InsERT.
 FastAPI łączy API modelu z serwerami MCP ERP i MCP Knowledge. Pierwszy odczytuje
 dane z Microsoft SQL Server, drugi przeszukuje lokalną dokumentację w PostgreSQL
@@ -23,7 +26,12 @@ Pliki `.env`, dokumenty i biblioteki SDK pozostają poza Git i kontekstem budowa
 Najpierw skonfiguruj odczyt ERP i jednorazowy import dokumentacji według sekcji poniżej.
 Do samej dokumentacji wystarczą puste `ERP_ODBC` i token `DOCS_TOKEN`.
 
-### Wariant z backendem w Dockerze
+### Vue i FastAPI w Dockerze
+
+Wariant zalecany również na Windows z Docker Desktop i loginem SQL takim jak
+`subiekt_nexo_assistant_ro`. Wystarczy `compose.yaml`. Docker buduje Vue w etapie
+Node.js 22 i kopiuje gotowe pliki do obrazu `api`. FastAPI udostępnia je pod
+adresem `/`. Lokalna instalacja Node.js jest opcjonalna.
 
 ```powershell
 docker compose up -d --wait llm
@@ -44,6 +52,10 @@ Używaj zewnętrznego API tylko po uzyskaniu zgody na taki przepływ danych.
 
 ### Wariant z logowaniem Windows do SQL Server
 
+Plik `compose.windows.yaml` jest dodatkiem do `compose.yaml` dla tego wariantu
+i testu `evaluation.erp`. Wybierz go, gdy do SQL Server chcesz zalogować się
+bieżącym kontem Windows (`Trusted_Connection=yes`).
+
 Przy zintegrowanym logowaniu uruchom FastAPI na hoście Windows. Serwer ERP startuje
 jako lokalny proces MCP przez stdio. Model, PostgreSQL i MCP Knowledge pozostają
 w Dockerze. W tym wariancie `assistant.windows` zawsze wybiera lokalny model.
@@ -52,20 +64,23 @@ na portach 11435 i 18081. Usługi te nie wymagają tokenu API, więc wariant jes
 przeznaczony dla lokalnej stacji z zaufanymi użytkownikami.
 
 ```powershell
-docker compose stop api
+docker compose --profile dev stop frontend api erp
 docker compose -f compose.yaml -f compose.windows.yaml up -d --build --wait knowledge llm
 docker compose exec -T llm ollama pull qwen3:4b-instruct
-Push-Location frontend
-npm ci
-npm run build
-Pop-Location
+docker build --target frontend-dist --output type=local,dest=./frontend/dist .
 $env:ERP_ODBC='Driver={ODBC Driver 18 for SQL Server};Server=.\INSERTNEXO;Database=Nexo_Demo_2;Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate=yes;ApplicationIntent=ReadOnly'
 uv run --frozen python -m assistant.windows
 ```
 
-Ten przykład ufa certyfikatowi lokalnej instancji demonstracyjnej. Logowanie
+Docker eksportuje gotowy interfejs do `frontend/dist`, skąd serwuje go FastAPI
+na Windows. Po zmianie Vue ponów eksport. Ten przykład ufa certyfikatowi lokalnej instancji demonstracyjnej. Logowanie
 Windows wykorzystuje uprawnienia bieżącego konta. Dla danych firmowych ogranicz je
 do odczytu i użyj zaufanego certyfikatu serwera.
+
+Żeby wrócić do wariantu kontenerowego, zatrzymaj FastAPI klawiszami Ctrl+C,
+otwórz nową sesję PowerShell, aby korzystać z `ERP_ODBC` z pliku `.env`,
+i wykonaj `docker compose --profile local up -d --build --wait`. Compose odtworzy
+`llm` i `knowledge` bez dodatkowych portów.
 
 ## Interfejs Vue
 
@@ -84,8 +99,20 @@ i modelu jest weryfikowany dopiero przy wykonywaniu odpowiednich operacji.
 
 ### Praca nad frontendem
 
-Docker buduje frontend w osobnym etapie z Node.js 22. Lokalnie użyj Node.js 20 lub 22
-i npm. Do testów potrzebny jest Chrome. W katalogu `frontend` wykonaj
+Do edycji Vue uruchom opcjonalną usługę `frontend` z Vite w Dockerze.
+
+```powershell
+docker compose --profile local --profile dev up -d --build --wait
+```
+
+Otwórz [widok deweloperski](http://127.0.0.1:5173). Vite odświeża stronę po
+zmianach w `frontend/src`, a żądania `/api` i `/health` przekazuje do `api:8000`.
+Na porcie 18080 pozostaje wersja z ostatniej kompilacji obrazu `api`.
+Po zmianie zależności ponów polecenie z `--build`. Aby wyłączyć tylko Vite,
+wykonaj `docker compose --profile dev stop frontend`.
+
+Do pracy bez kontenera Vite użyj Node.js 20 lub 22 i npm.
+Do testów potrzebny jest Chrome. W katalogu `frontend` wykonaj
 `npm ci`, `npm run build` i `npm test`. Testy Playwright uruchamiają podgląd
 na porcie 14173 i podstawiają odpowiedzi API, dzięki czemu nie wymagają SQL ani modelu.
 Przy działającym backendzie `npm run dev` uruchamia Vite z przekazywaniem żądań

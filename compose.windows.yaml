@@ -1,4 +1,5 @@
-# FastAPI na hoście Windows, pozostałe usługi w Docker Desktop.
+# Tylko dla FastAPI na hoście i logowania do SQL Server kontem Windows.
+# Kontenery knowledge i llm udostępniają porty dla assistant.windows i evaluation.erp.
 services:
   llm:
     ports:
