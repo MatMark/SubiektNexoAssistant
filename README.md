@@ -302,9 +302,28 @@ Operacja nie zmienia danych Subiekta, zleceń Sfery ani indeksu dokumentacji.
 Zapis wymaga lokalnego adaptera Windows x64, SDK nexo zgodnego z wersją bazy,
 .NET 8 Desktop Runtime i uprawnionego operatora nexo z dostępem do Sfery.
 Adapter łączy się z SQL Server kontem Windows, a z nexo jako wskazany operator.
-Login i hasło operatora podaje się przy uruchomieniu adaptera. FastAPI i model
-nie otrzymują tych danych. W obu wariantach wdrożenia adapter komunikuje się
+Login i hasło operatora odczytuje lokalny skrypt startowy adaptera. W obu wariantach wdrożenia adapter komunikuje się
 z FastAPI przez `127.0.0.1:18080` i nie otwiera własnego portu.
+
+### Dane logowania operatora nexo
+
+W lokalnym `.env` możesz uzupełnić dwa opcjonalne pola.
+
+```dotenv
+SFERA_OPERATOR=
+SFERA_PASSWORD=
+```
+
+Najlepiej zostaw hasło puste. Przy starcie adapter zapyta w konsoli o brakujący login
+i hasło. Wpisane w konsoli wartości nie są zapisywane do pliku. Jeśli potrzebujesz
+automatycznego startu, uzupełnij oba pola. Hasło w `.env` jest jawne. Ogranicz dostęp
+do tego pliku i nie udostępniaj jego treści. Wartości ze spacjami lub znakiem `#`
+ujmij w pojedyncze cudzysłowy. Po zmianie danych uruchom ponownie adapter.
+
+Skrypt przekazuje login i hasło w środowisku procesu C# na Windows. Dane te nie są
+przekazywane do kontenerów, przeglądarki ani modelu. `SFERA_TOKEN` uwierzytelnia
+adapter w FastAPI, a `API_TOKEN` służy do logowania w Vue. Osoby zatwierdzające
+zlecenia korzystają z uprawnień operatora aktualnie uruchomionego adaptera.
 
 ### Kompilacja i sprawdzenie bez zapisu
 
@@ -341,7 +360,7 @@ pozostają do sprawdzenia na kopii testowej z odpowiednimi uprawnieniami.
    lub zrestartuj backend Windows. Do uruchomienia adaptera możesz podać `NEXO_SDK`
    w lokalnym `.env` lub w PowerShell. Kompilacja wymaga zmiennej w PowerShell.
    W osobnym terminalu Windows uruchom `uv run --frozen python scripts/run_sfera.py`
-   przy zaufanym lokalnym API. Podaj dane operatora nexo w terminalu i pozostaw go
+   przy zaufanym lokalnym API. Uzupełnij brakujące dane operatora w terminalu i pozostaw go
    otwartego. Odśwież stronę i zaloguj się ponownie tokenem `API_TOKEN`.
 5. Wyszukaj produkt, rozwiń tabelę **Asortyment**, wybierz **Zmień nazwę** i **Pokaż podgląd**.
    Porównaj bazę, symbol, identyfikator oraz obie nazwy. **Anuluj** zamyka zlecenie.

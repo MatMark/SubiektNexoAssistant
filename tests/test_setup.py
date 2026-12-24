@@ -1,10 +1,12 @@
 import re
 from io import StringIO
+from unittest.mock import Mock
 
 import pytest
 from dotenv import dotenv_values
 
-from scripts import init_env, setup_erp_reader
+from assistant.windows import load_api_settings
+from scripts import init_env, run_sfera, setup_erp_reader
 
 
 def test_env_sync():
@@ -23,6 +25,7 @@ def test_env_sync():
     fresh = dotenv_values(stream=StringIO(init_env.synchronize(template, None)))
     assert fresh["ERP_ODBC"] == ""
     assert fresh["SFERA_WRITES"] == "0"
+    assert fresh["SFERA_OPERATOR"] == fresh["SFERA_PASSWORD"] == ""
     assert len({fresh[k] for k in init_env.SECRETS if len(fresh[k]) == 64}) == len(init_env.SECRETS)
 
 
@@ -53,3 +56,36 @@ def test_reader_scope():
     assert set(re.findall(r"ModelDanychContainer\.(\w+)", source)) == set(setup_erp_reader.TABLES)
     with pytest.raises(ValueError):
         setup_erp_reader.connection("localhost", 1433, "demo;UID=other", False)
+
+
+@pytest.mark.parametrize(
+    ("login", "password"), [("", ""), ("test", ""), ("test", "x${API_TOKEN}# !")]
+)
+def test_sfera_login_only_in_adapter(tmp_path, monkeypatch, login, password):
+    import os
+
+    (tmp_path / "Bin").mkdir()
+    (tmp_path / "Bin/InsERT.Moria.Sfera.dll").touch()
+    path = tmp_path / ".env"
+    path.write_text(
+        "SFERA_WRITES=1\nSFERA_TOKEN=local\nSFERA_SERVER=test\nSFERA_DATABASE=demo\n"
+        f"SFERA_OPERATOR={login}\nSFERA_PASSWORD='{password}'\nAPI_TOKEN=private\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(run_sfera, "EXE", path)
+    monkeypatch.setattr(os, "environ", {"NEXO_SDK": str(tmp_path), "API_TOKEN": "from-shell"})
+    ask = Mock(return_value="test")
+    secret = Mock(return_value="entered")
+    monkeypatch.setattr("builtins.input", ask)
+    monkeypatch.setattr(run_sfera, "getpass", secret)
+    load_api_settings(path)
+    assert os.environ["API_TOKEN"] == "from-shell"
+    assert os.environ["SFERA_TOKEN"] == "local"
+    assert "SFERA_OPERATOR" not in os.environ and "SFERA_PASSWORD" not in os.environ
+    settings = run_sfera.adapter_env(path)
+    assert "API_TOKEN" not in settings
+    assert settings["SFERA_OPERATOR"] == "test"
+    assert settings["SFERA_PASSWORD"] == (password or "entered")
+    assert ask.called == (not login)
+    assert secret.called == (not password)
+    assert "entered" not in path.read_text(encoding="utf-8")
