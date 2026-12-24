@@ -12,7 +12,10 @@ Model ma dostęp wyłącznie do odczytu. Domyślnie zapisy są wyłączone.
 W katalogu repozytorium wykonaj `python scripts/init_env.py`. Skrypt utworzy
 `data/docs` i wygeneruje w lokalnym `.env` dwa hasła do PostgreSQL, dwa tokeny
 użytkowników API i osobny token adaptera Sfery.
-Pozostawi istniejące wartości. Nie usuwaj haseł przy zachowaniu wolumenu PostgreSQL.
+Przy kolejnych uruchomieniach dopisze brakujące pola z `.env.example` i uzupełni
+puste hasła oraz tokeny techniczne. Zachowa istniejące wartości, również własne ustawienia
+modelu, `SFERA_WRITES` i `ERP_ODBC`. Lokalna Ollama nie wymaga `LLM_API_KEY`.
+Nie usuwaj haseł przy zachowaniu wolumenu PostgreSQL.
 Pliki `.env`, dokumenty i biblioteki SDK pozostają poza Git i kontekstem budowania obrazów.
 
 ## Uruchomienie asystenta
@@ -194,6 +197,35 @@ daje każdemu z nich prawo do zatwierdzania tej operacji.
   co historia rozmów. Audyt zawiera identyfikator operacji i etapy wykonania.
   Brak potwierdzenia po pobraniu zlecenia oznacza stan `unknown`. Nie ma automatycznego
   ponawiania. Sprawdź kartotekę w nexo przed kolejną próbą.
+
+## Konto SQL do odczytu z Dockera
+
+Na Windows możesz jednorazowo utworzyć login i użytkownika `subiekt_nexo_assistant_ro`
+dla lokalnej bazy demonstracyjnej. Potrzebujesz ODBC Driver 18, uv, włączonego
+logowania SQL Server oraz konta Windows z uprawnieniami do utworzenia loginu,
+użytkownika i zarządzania jego uprawnieniami. Sprawdź bieżący port TCP instancji
+np. w SQL Server Configuration Manager. Poniższy przykład używa portu kopii demo.
+
+```powershell
+python scripts/init_env.py
+uv run --frozen python -m scripts.setup_erp_reader --database Nexo_Demo_2 --port 50659 --trust-local-certificate
+docker compose up -d --wait --no-deps erp
+```
+
+Opcja `--trust-local-certificate` pomija weryfikację certyfikatu przy połączeniu
+administratora i konta ERP. Używaj jej wyłącznie w lokalnym demo. Skrypt łączy się
+z `localhost` kontem Windows, generuje losowe hasło dla loginu SQL i zapisuje
+gotowy `ERP_ODBC` dla `host.docker.internal` w lokalnym `.env`. Chronić należy
+zarówno ten plik, jak i dostęp do Dockera. Jeśli port dynamiczny zmieni się po restarcie,
+zmień port w `ERP_ODBC` i odtwórz sam kontener `erp` ostatnim poleceniem.
+
+Skrypt zatrzymuje się przy istniejącym koncie lub własnym wpisie `ERP_ODBC`.
+Akceptuje pustą wartość i przykładowy wpis z hasłem `UZUPELNIJ` lub `TWOJE_HASLO`.
+Przyznaje `SELECT` na 11 tabelach wymienionych poniżej, blokuje zapis i wykonywanie
+procedur w tej bazie oraz wyklucza odziedziczone uprawnienie `CONTROL` do schematu
+`WorkstationMessagingContainer`, jeśli schemat istnieje. Przed zatwierdzeniem
+transakcji sprawdza uprawnienia do tabel w kontekście nowego użytkownika.
+Nie zmienia ustawień Sfery ani uprawnień innych kont.
 
 ## Uruchomienie MCP ERP
 
