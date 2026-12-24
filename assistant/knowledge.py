@@ -20,7 +20,7 @@ server = FastMCP(
     stateless_http=True,
     json_response=True,
     transport_security=TransportSecuritySettings(
-        allowed_hosts=["knowledge:8000", "127.0.0.1:8000"]
+        allowed_hosts=["knowledge:8000", "127.0.0.1:8000", "127.0.0.1:18081"]
     ),
 )
 

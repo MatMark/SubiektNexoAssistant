@@ -1,0 +1,197 @@
+import json
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from assistant import orchestrator as llm
+from assistant.api import app
+
+OPERATOR = {"Authorization": "Bearer " + "x" * 48}
+DOCS = {"Authorization": "Bearer " + "y" * 48}
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("API_TOKEN", "x" * 48)
+    monkeypatch.setenv("DOCS_TOKEN", "y" * 48)
+    monkeypatch.setenv("STATE_DB", str(tmp_path / "chat.sqlite"))
+
+    @asynccontextmanager
+    async def session(service):
+        tools = [
+            SimpleNamespace(
+                name=name,
+                description="test",
+                inputSchema={"type": "object", "properties": {"term": {"type": "string"}}},
+                annotations=SimpleNamespace(readOnlyHint=name != "orders"),
+            )
+            for name in ("products", "stock", "turnover", "search_docs", "sql", "orders")
+        ]
+        yield SimpleNamespace(list_tools=AsyncMock(return_value=SimpleNamespace(tools=tools)))
+
+    monkeypatch.setattr(llm, "session", session)
+    with TestClient(app) as http:
+        yield http
+
+
+def call(name="products", **args):
+    return {
+        "tool_calls": [
+            {
+                "id": "abc",
+                "type": "function",
+                "function": {"name": name, "arguments": json.dumps(args)},
+            }
+        ]
+    }
+
+
+def test_auth_and_validation(client):
+    assert client.get("/health").status_code == 200
+    assert client.get("/api/me").status_code == 401
+    assert client.get("/api/me", headers=DOCS).json() == {"role": "docs"}
+    assert client.get("/api/audit", headers=DOCS).status_code == 403
+    assert client.get("/api/audit", headers=OPERATOR).json() == []
+    for data in ({"question": " "}, {"question": "x" * 1501}, {"question": "a", "sql": "x"}):
+        assert client.post("/api/chat", json=data, headers=OPERATOR).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("headers", "message"),
+    [
+        (DOCS, call()),
+        (OPERATOR, call("orders")),
+        (OPERATOR, call("sql")),
+        (OPERATOR, call("products", sql="SELECT 1")),
+        (OPERATOR, call("products", term=233)),
+        (OPERATOR, {"tool_calls": call()["tool_calls"] + call("sql")["tool_calls"]}),
+        (OPERATOR, {"tool_calls": call()["tool_calls"] * 4}),
+    ],
+)
+def test_denied_before_execution(client, monkeypatch, headers, message):
+    monkeypatch.setattr(llm, "complete", AsyncMock(return_value=message))
+    invoke = AsyncMock()
+    monkeypatch.setattr(llm, "invoke", invoke)
+    response = client.post("/api/chat", json={"question": "prywatne"}, headers=headers)
+    assert response.status_code == 502
+    invoke.assert_not_awaited()
+    audit = client.get("/api/audit", headers=OPERATOR).json()
+    assert audit[0]["event"] == "failed"
+    assert "prywatne" not in str(audit)
+
+
+def test_conversation_isolation_and_audit(client, monkeypatch):
+    model = AsyncMock(
+        side_effect=[call(term="ABC"), {"content": "Znaleziono ABC."}, {"content": "Podaj datę."}]
+    )
+    monkeypatch.setattr(llm, "complete", model)
+    data = {"rows": [{"symbol": "ABC"}]}
+    monkeypatch.setattr(llm, "invoke", AsyncMock(return_value=data))
+    response = client.post("/api/chat", json={"question": "Produkt ABC"}, headers=OPERATOR)
+    item = response.json()
+    assert item["evidence"][0]["data"] == data
+    assert model.await_args_list[1].args[0][-1]["role"] == "tool"
+    cid = item["conversation_id"]
+    path = f"/api/conversations/{cid}"
+    assert client.get(path, headers=DOCS).status_code == 404
+    assert client.get("/api/conversations", headers=DOCS).json() == []
+    followup = {"conversation_id": cid, "question": "A sprzedaż?"}
+    assert client.post("/api/chat", json=followup, headers=DOCS).status_code == 404
+    assert client.post("/api/chat", json=followup, headers=OPERATOR).status_code == 200
+    assert model.await_args.args[0][-2]["content"] == item["answer"]
+    assert len(client.get(path, headers=OPERATOR).json()) == 2
+    assert client.get("/api/conversations", headers=OPERATOR).json()[0]["title"] == "Produkt ABC"
+    audit = client.get("/api/audit", headers=OPERATOR).json()
+    assert audit[1]["tools"] == "products"
+    assert "ABC" not in str(audit)
+
+
+def test_prompt_limit_preserves_rows():
+    result = {"rows": list(range(50))}
+    assert llm.for_model(result) == {"truncated": True, "rows": list(range(10))}
+    assert len(result["rows"]) == 50
+
+
+def test_docs_only_and_persistent_history(client, monkeypatch):
+    complete = AsyncMock(side_effect=[call("search_docs", term="XYZ"), {"content": "XYZ"}])
+    monkeypatch.setattr(llm, "complete", complete)
+    source = {"results": [{"source": "SDK#1", "document": "XYZ", "passage": "opis"}]}
+    monkeypatch.setattr(llm, "invoke", AsyncMock(return_value=source))
+    result = client.post("/api/chat", json={"question": "XYZ"}, headers=DOCS).json()
+    assert set(complete.await_args_list[0].args[1]) == {"search_docs"}
+    assert result["evidence"][0]["data"] == source
+    with TestClient(app) as reopened:
+        path = "/api/conversations/" + result["conversation_id"]
+        assert reopened.get(path, headers=DOCS).json()[0]["answer"] == "XYZ"
+        assert reopened.get(path, headers=OPERATOR).status_code == 404
+
+
+def test_internal_failure_is_not_exposed(client, monkeypatch, caplog):
+    monkeypatch.setattr(llm, "complete", AsyncMock(side_effect=RuntimeError("sekret")))
+    response = client.post("/api/chat", json={"question": "XYZ"}, headers=DOCS)
+    assert response.status_code == 502
+    assert "sekret" not in response.text + caplog.text
+    assert client.get("/api/conversations", headers=DOCS).json() == []
+
+
+def test_setup_fails_closed(monkeypatch):
+    monkeypatch.setenv("API_TOKEN", "a" * 40)
+    monkeypatch.setenv("DOCS_TOKEN", "a" * 40)
+    with pytest.raises(RuntimeError), TestClient(app):
+        pass
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "expected"),
+    [
+        (
+            "stock",
+            {
+                "rows": [
+                    {
+                        "symbol": "A",
+                        "name": "Bal",
+                        "available": "2.500000",
+                        "unit": "m",
+                        "warehouse": "MAG",
+                    },
+                    {
+                        "symbol": "B",
+                        "name": "Klej",
+                        "available": "0.000000",
+                        "unit": "kg",
+                        "warehouse": "OUT",
+                    },
+                ],
+                "truncated": True,
+            },
+            ["A · 2,5 m", "B · 0 kg", "Wynik częściowy (liczba pozycji 2)"],
+        ),
+        ("stock", {"rows": [], "truncated": False}, ["Brak pozycji"]),
+        (
+            "turnover",
+            {
+                "start": "2026-03-01",
+                "end": "2026-03-31",
+                "scope": "FS + PA",
+                "rows": [
+                    {"currency": "PLN", "net": "1234.100", "gross": "1423.123", "documents": 2},
+                    {"currency": "EUR", "net": "5", "gross": "6", "documents": 1},
+                ],
+                "truncated": False,
+            },
+            ["01.03.2026", "31.03.2026", "1 234,10 PLN", "1 423,123 PLN", "5,00 EUR", "FS + PA"],
+        ),
+    ],
+)
+def test_reports_do_not_regenerate_values(client, monkeypatch, name, data, expected):
+    complete = AsyncMock(return_value=call(name))
+    monkeypatch.setattr(llm, "complete", complete)
+    monkeypatch.setattr(llm, "invoke", AsyncMock(return_value=data))
+    response = client.post("/api/chat", json={"question": "Raport"}, headers=OPERATOR)
+    assert response.status_code == 200
+    assert all(term in response.json()["answer"] for term in expected)
+    complete.assert_awaited_once()

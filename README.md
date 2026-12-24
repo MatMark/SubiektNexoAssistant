@@ -1,18 +1,96 @@
 # Subiekt Nexo Assistant
 
 Asystent do rozmowy o danych Subiekta nexo i dokumentacji InsERT. Projekt powstaje etapami.
-Gotowe są serwery MCP ERP z odczytem Microsoft SQL Server oraz MCP Knowledge
-z lokalnym wyszukiwaniem dokumentacji w PostgreSQL i pgvector. Docelowo Vue będzie
-komunikować się z FastAPI, które obsłuży autoryzację, historię, audyt, API modelu
-oraz klientów obu serwerów MCP. Operacje modyfikujące dane będą przechodziły wyłącznie przez adapter
-C# i Sferę.
+FastAPI łączy API modelu z serwerami MCP ERP i MCP Knowledge. Pierwszy odczytuje
+dane z Microsoft SQL Server, drugi przeszukuje lokalną dokumentację w PostgreSQL
+z pgvector. Interfejs Vue i operacje zapisu przez adapter C# ze Sferą są kolejnymi etapami.
 
 ## Konfiguracja lokalna
 
 W katalogu repozytorium wykonaj `python scripts/init_env.py`. Skrypt utworzy
-`data/docs` i wygeneruje w lokalnym `.env` dwa niezależne hasła do PostgreSQL.
+`data/docs` i wygeneruje w lokalnym `.env` dwa hasła do PostgreSQL oraz dwa tokeny API.
 Pozostawi istniejące wartości. Nie usuwaj haseł przy zachowaniu wolumenu PostgreSQL.
 Pliki `.env`, dokumenty i biblioteki SDK pozostają poza Git i kontekstem budowania obrazów.
+
+## Uruchomienie asystenta
+
+Najpierw skonfiguruj odczyt ERP i jednorazowy import dokumentacji według sekcji poniżej.
+Do samej dokumentacji wystarczą puste `ERP_ODBC` i token `DOCS_TOKEN`.
+
+### Wariant z backendem w Dockerze
+
+```powershell
+docker compose up -d --wait llm
+docker compose exec -T llm ollama pull qwen3:4b-instruct
+docker compose --profile local up -d --build --wait
+```
+
+Wolumen `models` przechowuje wagi między uruchomieniami. Profil `local` uruchamia
+[Ollamę](https://docs.ollama.com/docker) z [Qwen3 4B Instruct](https://ollama.com/library/qwen3:4b-instruct).
+W tym wariancie jedynym opublikowanym portem jest lokalne API pod `http://127.0.0.1:18080`.
+Przy użyciu innego dostawcy zgodnego z [Chat Completions z narzędziami](https://docs.ollama.com/api/openai-compatibility)
+ustaw `LLM_BASE_URL` z końcówką `/v1`, `LLM_MODEL` i opcjonalnie `LLM_API_KEY`,
+po czym uruchom `docker compose up -d --build --wait api`.
+Zmiana dostawcy przekazuje mu pytania, kontekst do trzech poprzednich tur,
+fragmenty dokumentacji i maksymalnie dziesięć wierszy na wywołanie ERP.
+Używaj zewnętrznego API tylko po uzyskaniu zgody na taki przepływ danych.
+
+### Wariant z logowaniem Windows do SQL Server
+
+Przy zintegrowanym logowaniu uruchom FastAPI na hoście Windows. Serwer ERP startuje
+jako lokalny proces MCP przez stdio. Model, PostgreSQL i MCP Knowledge pozostają
+w Dockerze. W tym wariancie `assistant.windows` zawsze wybiera lokalny model.
+Plik `compose.windows.yaml` udostępnia model i MCP Knowledge na adresie zwrotnym
+na portach 11435 i 18081. Usługi te nie wymagają tokenu API, więc wariant jest
+przeznaczony dla lokalnej stacji z zaufanymi użytkownikami.
+
+```powershell
+docker compose stop api
+docker compose -f compose.yaml -f compose.windows.yaml up -d --build --wait knowledge llm
+docker compose exec -T llm ollama pull qwen3:4b-instruct
+$env:ERP_ODBC='Driver={ODBC Driver 18 for SQL Server};Server=.\INSERTNEXO;Database=Nexo_Demo_2;Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate=yes;ApplicationIntent=ReadOnly'
+uv run --frozen python -m assistant.windows
+```
+
+Ten przykład ufa certyfikatowi lokalnej instancji demonstracyjnej. Logowanie
+Windows wykorzystuje uprawnienia bieżącego konta. Dla danych firmowych ogranicz je
+do odczytu i użyj zaufanego certyfikatu serwera.
+
+## API rozmowy
+
+`GET /health` sprawdza działanie procesu. Wywołania `/api/*` wymagają nagłówka
+`Authorization: Bearer <token>`. `API_TOKEN` identyfikuje operatora z dostępem do
+ERP, dokumentacji i audytu. `DOCS_TOKEN` pozwala rozmawiać o dokumentacji.
+To dwa konta techniczne. Osoby używające tego samego tokenu widzą wspólną historię.
+Zmiana tokenu odcina dostęp do jego wcześniejszych rozmów.
+
+| Metoda i ścieżka | Zastosowanie |
+| --- | --- |
+| `GET /api/me` | Rola bieżącego tokenu |
+| `POST /api/chat` | Pytanie oraz opcjonalny identyfikator kontynuowanej rozmowy |
+| `GET /api/conversations` | Do 100 ostatnich rozmów właściciela tokenu |
+| `GET /api/conversations/{id}` | Do 100 ostatnich tur wybranej rozmowy |
+| `GET /api/audit` | Ostatnie 100 zdarzeń czatu, rola, wynik i nazwy wywołanych narzędzi |
+
+Przykładowe wywołanie z PowerShell po uruchomieniu usług i zaindeksowaniu SDK
+
+```powershell
+$token = (Get-Content .env | Where-Object { $_ -like 'DOCS_TOKEN=*' }) -replace '^DOCS_TOKEN=', ''
+$headers = @{ Authorization = "Bearer $token" }
+$body = @{ question = 'Jaką długość ma symbol waluty według dokumentacji nexo?' } | ConvertTo-Json
+$result = Invoke-RestMethod -Uri http://127.0.0.1:18080/api/chat -Method Post -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
+$result.answer
+```
+
+Do kolejnego pytania dodaj `conversation_id` z odpowiedzi. Pole `evidence` zawiera
+narzędzia, argumenty i źródłowe wyniki. Pusta lista oznacza odpowiedź bez pobrania źródeł.
+Backend dopuszcza do trzech wywołań w jednej turze, sprawdza ich nazwy, uprawnienia
+i schematy argumentów. Model wybiera narzędzie i parametry. Przy `stock` i `turnover`
+backend formatuje bezpośrednio wszystkie wiersze MCP, bez ponownego generowania
+liczb przez model. Pozostałe narzędzia dostarczają modelowi kontekst do odpowiedzi.
+Historia z wynikami MCP pozostaje w niezaszyfrowanej bazie
+SQLite w wolumenie `history` lub w `local/chat.sqlite` na Windows do czasu usunięcia
+przez administratora. Ogranicz dostęp do tych plików. Audyt nie przechowuje treści rozmów.
 
 ## Uruchomienie MCP ERP
 
@@ -130,4 +208,33 @@ z 24.12.2026. Inne kopie demo mogą mieć inne dane.
 | MAG, dostępne poniżej 50 | ZESO20 × 18, OPKSK × 38, OPKKR × 40 | zgodny |
 | Marzec 2026 | 12 dokumentów, 34 493,79 PLN netto i 38 560,39 PLN brutto | zgodny |
 
-Wynik odczytów MCP wynosi 3/3. Pomiar interpretacji pytań przez LLM pozostaje osobnym etapem.
+Wynik odczytów MCP wynosi 3/3.
+
+### Pomiar z modelem lokalnym
+
+Po uruchomieniu usług `llm` i `knowledge` z plikiem `compose.windows.yaml` i ustawieniu
+`DEMO_ODBC` uruchom `uv run --frozen python -m evaluation.erp`. Skrypt uruchamia
+FastAPI w procesie testowym, ustawia lokalne adresy modelu i MCP Knowledge, a także
+oddzielną, tymczasową historię. Każde pytanie rozpoczyna nową rozmowę.
+
+Skrypt wymaga właściwego narzędzia, zgodności wyników z danymi kontrolnymi i obecności
+oczekiwanych wartości w tekście odpowiedzi. Dla stanu sprawdza również magazyn i próg,
+dla obrotów obie daty i przypisanie kwot do etykiet. Kontrola tekstowa wykorzystuje
+wyrażenia regularne. Może odrzucić poprawną odpowiedź o innym układzie lub przeoczyć
+dodatkową błędną informację. Pełne odpowiedzi są drukowane do ręcznego przeglądu.
+
+Pomiar z 24.12.2026 na `Nexo_Demo_2` wykonano lokalnie na CPU z Ollamą 0.40.25
+i modelem `qwen3:4b-instruct` (ID `0edcdef34593`, temperatura 0).
+
+| Przypadek | Narzędzie i dane MCP | Pierwsza odpowiedź LLM | Po zmianie prezentacji |
+| --- | --- | --- | --- |
+| Balsam do ciała nawilżający 200 ml | zgodne | BANAW200 | BANAW200 |
+| MAG, dostępne poniżej 50 | zgodne | błędnie zgłoszono brak produktów | 3 zgodne symbole i ilości |
+| Marzec 2026 | zgodne | 12 dokumentów, zgodne kwoty | 12 dokumentów, zgodne kwoty |
+
+W obu przebiegach model poprawnie dobrał narzędzia i parametry w 3/3 przypadków.
+Pierwotnie poprawne były 2/3 swobodnie wygenerowanych odpowiedzi. Po wprowadzeniu
+raportów liczbowych z danych MCP poprawne były 3/3 odpowiedzi aplikacji.
+To powtórzenie tych samych trzech pytań na jednej kopii demo. Dodatkowo pytanie
+o długość symbolu waluty przez API z tokenem dokumentacji zwróciło 3 znaki
+z właściwym źródłem `Waluty`. Pozostałe pytania RAG oceniono na etapie wyszukiwania.

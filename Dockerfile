@@ -5,6 +5,12 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project --no-cache
 
+FROM base AS api
+RUN install -d -o 10001 -g 10001 /state
+COPY assistant assistant
+USER 10001
+CMD ["uvicorn", "assistant.api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+
 FROM base AS knowledge
 RUN uv sync --frozen --extra knowledge --no-dev --no-install-project --no-cache
 COPY scripts/download_e5.py /tmp/download_e5.py

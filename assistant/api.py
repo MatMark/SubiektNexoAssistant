@@ -1,0 +1,112 @@
+"""Punkt wejścia FastAPI. Tylko API ma dostęp do obu sieci MCP."""
+
+import asyncio
+import hashlib
+import logging
+import os
+import secrets
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
+
+from assistant import orchestrator
+from assistant.state import Store
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Actor:
+    role: str
+    owner: str
+
+
+@asynccontextmanager
+async def startup(app):
+    operator = os.getenv("API_TOKEN", "")
+    docs = os.getenv("DOCS_TOKEN", "")
+    if len(operator) < 32 or len(docs) < 32 or docs == operator:
+        raise RuntimeError("Wymagane są dwa różne tokeny o długości co najmniej 32 znaków.")
+    app.state.tokens = {"operator": operator.encode(), "docs": docs.encode()}
+    app.state.store = Store(os.getenv("STATE_DB", "local/chat.sqlite"))
+    yield
+
+
+app = FastAPI(title="Subiekt Nexo Assistant", lifespan=startup, openapi_url=None)
+
+
+def authenticate(
+    request: Request,
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
+    ],
+):
+    token = credentials.credentials.encode() if credentials else b""
+    for role, expected in request.app.state.tokens.items():
+        if secrets.compare_digest(expected, token):
+            return Actor(role, hashlib.sha256(token).hexdigest())
+    raise HTTPException(401, "Wymagany poprawny token.", headers={"WWW-Authenticate": "Bearer"})
+
+
+User = Annotated[Actor, Depends(authenticate)]
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    question: str = Field(min_length=1, max_length=1500)
+    conversation_id: UUID | None = None
+
+
+@app.get("/health")
+def health():
+    return {"service": "api"}
+
+
+@app.get("/api/me")
+def me(user: User):
+    return {"role": user.role}
+
+
+@app.get("/api/conversations")
+def conversations(request: Request, user: User):
+    return request.app.state.store.conversations(user.owner)
+
+
+@app.get("/api/conversations/{conversation_id}")
+def history(conversation_id: UUID, request: Request, user: User):
+    turns = request.app.state.store.history(user.owner, str(conversation_id))
+    if not turns:
+        raise HTTPException(404, "Brak takiej rozmowy.")
+    return turns
+
+
+@app.get("/api/audit")
+def audit(request: Request, user: User):
+    if user.role != "operator":
+        raise HTTPException(403, "Brak dostępu do audytu.")
+    return request.app.state.store.audit()
+
+
+@app.post("/api/chat")
+async def chat(payload: Question, request: Request, user: User):
+    store = request.app.state.store
+    conversation = str(payload.conversation_id or uuid4())
+    previous = store.history(user.owner, conversation, limit=3) if payload.conversation_id else []
+    if payload.conversation_id and not previous:
+        raise HTTPException(404, "Brak takiej rozmowy.")
+    tools = []
+    try:
+        async with asyncio.timeout(360):
+            result = await orchestrator.answer(payload.question, previous, user.role, tools)
+    except Exception as error:  # noqa: BLE001 - wspólna granica audytu, bez szczegółów SDK w HTTP
+        store.record(user, conversation, "failed", tools)
+        logger.warning("Błąd rozmowy %s (%s)", conversation, type(error).__name__)
+        detail = str(error) if isinstance(error, orchestrator.ServiceError) else "Błąd asystenta."
+        raise HTTPException(502, detail) from None
+    store.record(user, conversation, "answered", tools, payload.question, result)
+    return {"conversation_id": conversation, **result}

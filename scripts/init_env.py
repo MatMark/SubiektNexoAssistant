@@ -7,7 +7,7 @@ root = Path(__file__).resolve().parents[1]
 env = root / ".env"
 source = env if env.exists() else root / ".env.example"
 lines = source.read_text(encoding="utf-8").splitlines()
-for key in ("POSTGRES_PASSWORD", "KNOWLEDGE_PASSWORD"):
+for key in ("POSTGRES_PASSWORD", "KNOWLEDGE_PASSWORD", "API_TOKEN", "DOCS_TOKEN"):
     for i, line in enumerate(lines):
         if line.startswith(key + "="):
             if line == key + "=":

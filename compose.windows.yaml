@@ -1,0 +1,12 @@
+# FastAPI na hoście Windows, pozostałe usługi w Docker Desktop.
+services:
+  llm:
+    ports:
+      - "127.0.0.1:11435:11434"
+  knowledge:
+    networks: [knowledge, local_access]
+    ports:
+      - "127.0.0.1:18081:8000"
+
+networks:
+  local_access: {}
