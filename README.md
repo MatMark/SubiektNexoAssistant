@@ -3,7 +3,8 @@
 Asystent do rozmowy o danych Subiekta nexo i dokumentacji InsERT. Projekt powstaje etapami.
 FastAPI łączy API modelu z serwerami MCP ERP i MCP Knowledge. Pierwszy odczytuje
 dane z Microsoft SQL Server, drugi przeszukuje lokalną dokumentację w PostgreSQL
-z pgvector. Interfejs Vue i operacje zapisu przez adapter C# ze Sferą są kolejnymi etapami.
+z pgvector. Interfejs Vue jest częścią obrazu FastAPI. Operacje zapisu przez
+adapter C# i Sferę pozostają kolejnym etapem.
 
 ## Konfiguracja lokalna
 
@@ -27,7 +28,8 @@ docker compose --profile local up -d --build --wait
 
 Wolumen `models` przechowuje wagi między uruchomieniami. Profil `local` uruchamia
 [Ollamę](https://docs.ollama.com/docker) z [Qwen3 4B Instruct](https://ollama.com/library/qwen3:4b-instruct).
-W tym wariancie jedynym opublikowanym portem jest lokalne API pod `http://127.0.0.1:18080`.
+Otwórz [Asystenta nexo](http://127.0.0.1:18080). Strona i API korzystają z jednego
+portu udostępnionego wyłącznie na lokalnym komputerze.
 Przy użyciu innego dostawcy zgodnego z [Chat Completions z narzędziami](https://docs.ollama.com/api/openai-compatibility)
 ustaw `LLM_BASE_URL` z końcówką `/v1`, `LLM_MODEL` i opcjonalnie `LLM_API_KEY`,
 po czym uruchom `docker compose up -d --build --wait api`.
@@ -48,6 +50,10 @@ przeznaczony dla lokalnej stacji z zaufanymi użytkownikami.
 docker compose stop api
 docker compose -f compose.yaml -f compose.windows.yaml up -d --build --wait knowledge llm
 docker compose exec -T llm ollama pull qwen3:4b-instruct
+Push-Location frontend
+npm ci
+npm run build
+Pop-Location
 $env:ERP_ODBC='Driver={ODBC Driver 18 for SQL Server};Server=.\INSERTNEXO;Database=Nexo_Demo_2;Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate=yes;ApplicationIntent=ReadOnly'
 uv run --frozen python -m assistant.windows
 ```
@@ -55,6 +61,30 @@ uv run --frozen python -m assistant.windows
 Ten przykład ufa certyfikatowi lokalnej instancji demonstracyjnej. Logowanie
 Windows wykorzystuje uprawnienia bieżącego konta. Dla danych firmowych ogranicz je
 do odczytu i użyj zaufanego certyfikatu serwera.
+
+## Interfejs Vue
+
+1. Na stronie [127.0.0.1:18080](http://127.0.0.1:18080) wybierz **Zaloguj się**.
+   Na telefonie otwórz panel przyciskiem w lewym górnym rogu.
+2. Wklej samą wartość `API_TOKEN` lub `DOCS_TOKEN` z lokalnego pliku `.env`.
+   Odświeżenie strony wymaga ponownego logowania. Nie wpisuj tokenu w polu pytania.
+3. Wpisz pytanie lub wybierz przykład. Pod polem tekstowym możesz ograniczyć
+   wyszukiwanie do Subiekta lub dokumentacji. Enter wysyła pytanie, Shift + Enter
+   wstawia nowy wiersz. Przykładowe symbole, progi i daty odpowiadają bazie demo.
+4. Kliknij nazwę zestawienia albo źródła pod odpowiedzią, aby sprawdzić tabelę ERP
+   lub treść znalezionego fragmentu. Ctrl + K wyszukuje po tytule w ostatnich rozmowach.
+
+Zielony wskaźnik API potwierdza dostęp do FastAPI. Dostęp do SQL Server, indeksu
+i modelu jest weryfikowany dopiero przy wykonywaniu odpowiednich operacji.
+
+### Praca nad frontendem
+
+Docker buduje frontend w osobnym etapie z Node.js 22. Lokalnie użyj Node.js 20 lub 22
+i npm. Do testów potrzebny jest Chrome. W katalogu `frontend` wykonaj
+`npm ci`, `npm run build` i `npm test`. Testy Playwright uruchamiają podgląd
+na porcie 14173 i podstawiają odpowiedzi API, dzięki czemu nie wymagają SQL ani modelu.
+Przy działającym backendzie `npm run dev` uruchamia Vite z przekazywaniem żądań
+`/api` i `/health` do portu 18080. Polecenie `npm run format` formatuje źródła.
 
 ## API rozmowy
 
@@ -82,7 +112,10 @@ $result = Invoke-RestMethod -Uri http://127.0.0.1:18080/api/chat -Method Post -H
 $result.answer
 ```
 
-Do kolejnego pytania dodaj `conversation_id` z odpowiedzi. Pole `evidence` zawiera
+Do kolejnego pytania dodaj `conversation_id` z odpowiedzi. Opcjonalne pole
+`source` przyjmuje `auto` (domyślnie), `erp` lub `knowledge` i ogranicza narzędzia
+dostępne w danej turze. Wybór źródła nie rozszerza uprawnień tokenu i nie usuwa
+kontekstu wcześniejszych tur. Pole `evidence` zawiera
 narzędzia, argumenty i źródłowe wyniki. Pusta lista oznacza odpowiedź bez pobrania źródeł.
 Backend dopuszcza do trzech wywołań w jednej turze, sprawdza ich nazwy, uprawnienia
 i schematy argumentów. Model wybiera narzędzie i parametry. Przy `stock` i `turnover`

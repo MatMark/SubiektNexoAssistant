@@ -10,3 +10,12 @@
 !evaluation/
 !evaluation/*.json
 !evaluation/*.py
+!frontend/
+!frontend/package*.json
+!frontend/tsconfig.json
+!frontend/index.html
+!frontend/vite.config.js
+!frontend/src/
+!frontend/src/**
+!frontend/public/
+!frontend/public/**

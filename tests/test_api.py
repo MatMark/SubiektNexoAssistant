@@ -115,6 +115,27 @@ def test_prompt_limit_preserves_rows():
     assert len(result["rows"]) == 50
 
 
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [("knowledge", {"search_docs"}), ("erp", {"stock", "products", "turnover"})],
+)
+def test_operator_can_limit_sources(client, monkeypatch, source, expected):
+    complete = AsyncMock(return_value={"content": "Podaj szczegóły."})
+    monkeypatch.setattr(llm, "complete", complete)
+    data = {"question": "Pytanie", "source": source}
+    assert client.post("/api/chat", json=data, headers=OPERATOR).status_code == 200
+    assert set(complete.await_args.args[1]) == expected
+
+
+def test_source_does_not_grant_extra_rights(client, monkeypatch):
+    complete = AsyncMock()
+    monkeypatch.setattr(llm, "complete", complete)
+    for source, status in (("erp", 403), ("custom", 422)):
+        data = {"question": "Pytanie", "source": source}
+        assert client.post("/api/chat", json=data, headers=DOCS).status_code == status
+    complete.assert_not_awaited()
+
+
 def test_docs_only_and_persistent_history(client, monkeypatch):
     complete = AsyncMock(side_effect=[call("search_docs", term="XYZ"), {"content": "XYZ"}])
     monkeypatch.setattr(llm, "complete", complete)

@@ -1,3 +1,10 @@
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /ui
+COPY frontend/package*.json ./
+RUN npm ci --no-fund --no-audit
+COPY frontend ./
+RUN npm run build
+
 FROM python:3.12-slim-bookworm AS base
 COPY --from=ghcr.io/astral-sh/uv:0.10.12 /uv /usr/local/bin/uv
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH="/app/.venv/bin:$PATH"
@@ -7,6 +14,7 @@ RUN uv sync --frozen --no-dev --no-install-project --no-cache
 
 FROM base AS api
 RUN install -d -o 10001 -g 10001 /state
+COPY --from=frontend /ui/dist frontend/dist
 COPY assistant assistant
 USER 10001
 CMD ["uvicorn", "assistant.api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

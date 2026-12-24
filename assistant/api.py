@@ -7,11 +7,13 @@ import os
 import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Annotated
+from pathlib import Path
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from assistant import orchestrator
@@ -59,6 +61,7 @@ User = Annotated[Actor, Depends(authenticate)]
 class Question(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     question: str = Field(min_length=1, max_length=1500)
+    source: Literal["auto", "erp", "knowledge"] = "auto"
     conversation_id: UUID | None = None
 
 
@@ -95,6 +98,8 @@ def audit(request: Request, user: User):
 @app.post("/api/chat")
 async def chat(payload: Question, request: Request, user: User):
     store = request.app.state.store
+    if user.role != "operator" and payload.source == "erp":
+        raise HTTPException(403, "Ten token umożliwia dostęp tylko do dokumentacji.")
     conversation = str(payload.conversation_id or uuid4())
     previous = store.history(user.owner, conversation, limit=3) if payload.conversation_id else []
     if payload.conversation_id and not previous:
@@ -102,7 +107,9 @@ async def chat(payload: Question, request: Request, user: User):
     tools = []
     try:
         async with asyncio.timeout(360):
-            result = await orchestrator.answer(payload.question, previous, user.role, tools)
+            result = await orchestrator.answer(
+                payload.question, previous, user.role, tools, payload.source
+            )
     except Exception as error:  # noqa: BLE001 - wspólna granica audytu, bez szczegółów SDK w HTTP
         store.record(user, conversation, "failed", tools)
         logger.warning("Błąd rozmowy %s (%s)", conversation, type(error).__name__)
@@ -110,3 +117,8 @@ async def chat(payload: Question, request: Request, user: User):
         raise HTTPException(502, detail) from None
     store.record(user, conversation, "answered", tools, payload.question, result)
     return {"conversation_id": conversation, **result}
+
+
+frontend = Path(__file__).resolve().parents[1] / "frontend/dist"
+if frontend.is_dir():
+    app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")

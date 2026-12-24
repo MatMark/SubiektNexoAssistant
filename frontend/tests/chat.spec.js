@@ -1,0 +1,124 @@
+import { test, expect } from '@playwright/test'
+
+const id = '1c6b7b63-e400-4d15-8245-2cb576606689'
+const token = 'temporary-test-token'
+
+async function setup(page, role) {
+  const turns = []
+  await page.route('**/health', (route) => route.fulfill({ json: { service: 'api' } }))
+  await page.route('**/api/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    if (req.headers().authorization !== 'Bearer ' + token)
+      return route.fulfill({ status: 401, json: {} })
+    if (path === '/api/me') return route.fulfill({ json: { role } })
+    if (path === '/api/conversations')
+      return route.fulfill({
+        json: turns.length ? [{ id, title: turns[0].question, updated: '2026-03-01 10:30:00' }] : []
+      })
+    if (path === '/api/conversations/' + id) return route.fulfill({ json: turns })
+    if (path === '/api/chat') {
+      const body = req.postDataJSON()
+      const doc = { document: 'Waluty', source: 'SDK#test', passage: 'Pole Symbol ma trzy znaki.' }
+      const result = {
+        question: body.question,
+        answer: '**Wynik** <img src=x onerror=alert(1)>',
+        evidence:
+          role === 'docs'
+            ? [{ tool: 'search_docs', data: { results: [doc] }, arguments: {} }]
+            : [
+                {
+                  tool: 'products',
+                  arguments: { term: 'Balsam' },
+                  data: {
+                    rows: [
+                      {
+                        symbol: 'BANAW200',
+                        name: 'Balsam ' + 'N'.repeat(100),
+                        net: '34.900000',
+                        currency: 'PLN'
+                      }
+                    ]
+                  }
+                }
+              ]
+      }
+      turns.push(result)
+      return route.fulfill({ json: { ...result, conversation_id: id } })
+    }
+    await route.abort()
+  })
+  await page.goto('/')
+}
+async function login(page) {
+  await page.locator('.account button').click()
+  await page.locator('#token').fill(token)
+  await page.locator('dialog .primary').click()
+  await expect(page.locator('dialog')).not.toBeVisible()
+}
+
+test('operator widzi tabelę, kontynuuje rozmowę i odtwarza historię', async ({ page }) => {
+  await setup(page, 'operator')
+  await login(page)
+  await page.getByLabel('Źródło danych').selectOption('erp')
+  await page.locator('.suggestions button').first().click()
+  const pending = page.waitForRequest('**/api/chat')
+  await page.getByLabel('Pytanie', { exact: true }).press('Enter')
+  expect((await pending).postDataJSON().source).toBe('erp')
+  await expect(page.locator('table')).toContainText('34,90')
+  await expect(page.locator('.prose img')).toHaveCount(0)
+  await expect(page.locator('.prose strong')).toHaveText('Wynik')
+  const followup = page.waitForRequest('**/api/chat')
+  await page.locator('textarea').fill('Druga wiadomość')
+  await page.locator('.send').click()
+  expect((await followup).postDataJSON().conversation_id).toBe(id)
+  await expect(page.locator('.reply')).toHaveCount(2)
+  await page.locator('.new-chat').click()
+  await page.keyboard.press('Control+k')
+  await page.locator('dialog input').fill('balsam')
+  await page.locator('.result').click()
+  await expect(page.locator('table')).toHaveCount(2)
+  await page.setViewportSize({ width: 360, height: 720 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  expect(
+    await page
+      .locator('.scroll-table')
+      .first()
+      .evaluate((e) => e.scrollWidth > e.clientWidth)
+  ).toBe(true)
+})
+
+test('czytelnik ma tylko dokumentację i może wyświetlić fragment źródła', async ({ page }) => {
+  await setup(page, 'docs')
+  await login(page)
+  await expect(page.locator('.source select')).toBeDisabled()
+  await expect(page.locator('.source select')).toHaveValue('knowledge')
+  await page.locator('.suggestions button').first().click()
+  await page.locator('.send').click()
+  await page.locator('.doc summary').click()
+  await expect(page.locator('.excerpt')).toContainText('trzy znaki')
+  await expect(page.locator('.doc small')).toHaveText('SDK#test')
+  await page.getByRole('button', { name: 'Wyloguj się' }).click()
+  await expect(page.locator('.reply')).toHaveCount(0)
+  expect(
+    await page.evaluate(() => [...Object.values(localStorage), ...Object.values(sessionStorage)])
+  ).not.toContain(token)
+})
+
+test('na telefonie logowanie po wyborze pytania zachowuje szkic', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await setup(page, 'operator')
+  await expect(page.locator('aside')).not.toBeVisible()
+  await page.locator('.suggestions button').first().click()
+  await page.locator('.send').click()
+  await page.locator('#token').fill('invalid')
+  await page.locator('dialog .primary').click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.locator('#token').fill(token)
+  await page.locator('dialog .primary').click()
+  await expect(page.locator('table')).toContainText('BANAW200')
+  await page.getByLabel('Przełącz panel boczny').click()
+  await expect(page.locator('.recent')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('aside')).not.toBeVisible()
+})

@@ -52,10 +52,12 @@ async def session(service):
         yield client
 
 
-async def catalog(role):
+async def catalog(role, source="auto"):
     tools = {}
-    services = {"knowledge": KNOWLEDGE}
-    if role == "operator":
+    services = {}
+    if source in ("auto", "knowledge"):
+        services["knowledge"] = KNOWLEDGE
+    if role == "operator" and source in ("auto", "erp"):
         services["erp"] = ERP
     for service, allowed in services.items():
         try:
@@ -138,12 +140,14 @@ def for_model(result):
     return result
 
 
-async def answer(question, history, role, audit):
-    tools = await catalog(role)
+async def answer(question, history, role, audit, source="auto"):
+    tools = await catalog(role, source)
     today = datetime.now(ZoneInfo("Europe/Warsaw")).date()
     policy = SYSTEM
-    if role == "docs":
+    if role == "docs" or source == "knowledge":
         policy += "\nMasz dostęp tylko do dokumentacji. Odmów pytań o dane konkretnej firmy."
+    elif source == "erp":
+        policy += "\nKorzystaj wyłącznie z narzędzi ERP. Nie masz dostępu do dokumentacji."
     messages = [{"role": "system", "content": f"{policy}\nDzisiaj jest {today}."}]
     for previous in history[-3:]:
         messages.extend(
