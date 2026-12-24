@@ -17,7 +17,13 @@ async function setup(page, role) {
       return route.fulfill({
         json: turns.length ? [{ id, title: turns[0].question, updated: '2026-03-01 10:30:00' }] : []
       })
-    if (path === '/api/conversations/' + id) return route.fulfill({ json: turns })
+    if (path === '/api/conversations/' + id) {
+      if (req.method() === 'DELETE') {
+        turns.length = 0
+        return route.fulfill({ status: 204 })
+      }
+      return route.fulfill({ json: turns })
+    }
     if (path === '/api/chat') {
       const body = req.postDataJSON()
       const doc = { document: 'Waluty', source: 'SDK#test', passage: 'Pole Symbol ma trzy znaki.' }
@@ -123,6 +129,57 @@ test('na telefonie logowanie po wyborze pytania zachowuje szkic', async ({ page 
   await expect(page.locator('.recent')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('aside')).not.toBeVisible()
+})
+
+test('usunięcie aktywnej rozmowy wymaga potwierdzenia i czyści wyniki wyszukiwania', async ({
+  page
+}) => {
+  await setup(page, 'docs')
+  await login(page)
+  await page.locator('textarea').fill('Pytanie testowe')
+  await page.locator('.send').click()
+  const remove = page.getByRole('button', { name: 'Usuń rozmowę „Pytanie testowe”' })
+  await remove.click()
+  await expect(page.locator('dialog')).toContainText('Pytanie testowe')
+  await page.getByRole('button', { name: 'Anuluj' }).click()
+  await expect(page.locator('.reply')).toHaveCount(1)
+  await remove.click()
+  await page.locator('.confirm-delete').click()
+  await expect(page.locator('.empty')).toBeVisible()
+  await expect(page.locator('.reply')).toHaveCount(0)
+  await expect(page.locator('.hero')).toBeVisible()
+  await page.keyboard.press('Control+k')
+  await expect(page.locator('dialog')).toContainText('Nie znaleziono rozmów')
+})
+
+test('błąd usuwania na telefonie pozwala spróbować ponownie bez utraty szkicu', async ({
+  page
+}) => {
+  await setup(page, 'operator')
+  await login(page)
+  await page.locator('textarea').fill('Pierwsze pytanie')
+  await page.locator('.send').click()
+  await expect(page.locator('.recent')).toBeVisible()
+  await page.locator('.new-chat').click()
+  await page.locator('textarea').fill('Nowy szkic')
+  await page.setViewportSize({ width: 360, height: 720 })
+  await page.getByLabel('Przełącz panel boczny').click()
+  await page.route(
+    '**/api/conversations/' + id,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { detail: 'Spróbuj ponownie' }
+      }),
+    { times: 1 }
+  )
+  await page.locator('.delete-chat').click()
+  await page.locator('.confirm-delete').click()
+  await expect(page.getByRole('alert')).toHaveText('Spróbuj ponownie')
+  await page.locator('.confirm-delete').click()
+  await expect(page.locator('.empty')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('textarea')).toHaveValue('Nowy szkic')
 })
 
 test('zmiana wymaga osobnego zatwierdzenia po podglądzie', async ({ page }) => {

@@ -28,17 +28,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(
-  path: string,
-  token: string,
-  body?: object,
-  signal?: AbortSignal
-): Promise<T> {
+async function send(path: string, token: string, options: RequestInit) {
   const response = await fetch('/api/' + path, {
-    method: body ? 'POST' : 'GET',
+    ...options,
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: body && JSON.stringify(body),
-    signal,
     cache: 'no-store',
     redirect: 'error'
   })
@@ -51,7 +44,25 @@ export async function request<T>(
         : 'Nie udało się wykonać zapytania. Spróbuj ponownie.'
     )
   }
+  return response
+}
+
+export async function request<T>(
+  path: string,
+  token: string,
+  body?: object,
+  signal?: AbortSignal
+): Promise<T> {
+  const response = await send(path, token, {
+    method: body ? 'POST' : 'GET',
+    body: body && JSON.stringify(body),
+    signal
+  })
   return response.json()
+}
+
+export async function deleteConversation(id: string, token: string) {
+  await send('conversations/' + id, token, { method: 'DELETE', signal: AbortSignal.timeout(15000) })
 }
 
 export const tools: Record<string, string> = {
@@ -67,6 +78,7 @@ export const tools: Record<string, string> = {
 
 export const events: Record<string, string> = {
   answered: 'Odpowiedź',
+  deleted: 'Usunięto rozmowę',
   failed: 'Błąd',
   preview: 'Przygotowano podgląd',
   cancelled: 'Anulowano',

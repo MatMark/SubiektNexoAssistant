@@ -93,6 +93,9 @@ i wykonaj `docker compose --profile local up -d --build --wait`. Compose odtworz
    wstawia nowy wiersz. Przykładowe symbole, progi i daty odpowiadają bazie demo.
 4. Kliknij nazwę zestawienia albo źródła pod odpowiedzią, aby sprawdzić tabelę ERP
    lub treść znalezionego fragmentu. Ctrl + K wyszukuje po tytule w ostatnich rozmowach.
+5. Aby usunąć rozmowę, kliknij kosz obok jej tytułu w **Ostatnich rozmowach**.
+   Sprawdź tytuł i wybierz **Usuń rozmowę**. Usunięcie dotyczy wszystkich osób
+   korzystających z tego samego tokenu i nie można go cofnąć.
 
 Zielony wskaźnik API potwierdza dostęp do FastAPI. Dostęp do SQL Server, indeksu
 i modelu jest weryfikowany dopiero przy wykonywaniu odpowiednich operacji.
@@ -132,6 +135,7 @@ Zmiana tokenu odcina dostęp do jego wcześniejszych rozmów.
 | `POST /api/chat` | Pytanie oraz opcjonalny identyfikator kontynuowanej rozmowy |
 | `GET /api/conversations` | Do 100 ostatnich rozmów właściciela tokenu |
 | `GET /api/conversations/{id}` | Do 100 ostatnich tur wybranej rozmowy |
+| `DELETE /api/conversations/{id}` | Usunięcie całej rozmowy właściciela tokenu. Zwraca 204 lub 404 dla obcej albo nieistniejącej rozmowy. |
 | `GET /api/audit` | Ostatnie 100 zdarzeń czatu i zmian, rola, wynik i nazwy operacji |
 
 Przykładowe wywołanie z PowerShell po uruchomieniu usług i zaindeksowaniu SDK
@@ -154,8 +158,10 @@ i schematy argumentów. Model wybiera narzędzie i parametry. Przy `stock` i `tu
 backend formatuje bezpośrednio wszystkie wiersze MCP, bez ponownego generowania
 liczb przez model. Pozostałe narzędzia dostarczają modelowi kontekst do odpowiedzi.
 Historia z wynikami MCP pozostaje w niezaszyfrowanej bazie
-SQLite w wolumenie `history` lub w `local/chat.sqlite` na Windows do czasu usunięcia
-przez administratora. Ogranicz dostęp do tych plików. Audyt nie przechowuje treści rozmów.
+SQLite w wolumenie `history` lub w `local/chat.sqlite` na Windows. Ogranicz dostęp do tych plików.
+Usunięcie rozmowy kasuje wszystkie jej pytania, odpowiedzi i zapisane wyniki MCP z historii.
+Dziennik zachowuje zdarzenia bez treści rozmowy, w tym wpis `deleted`.
+Operacja nie zmienia danych Subiekta, zleceń Sfery ani indeksu dokumentacji.
 
 ## Zmiana nazwy produktu przez Sferę
 

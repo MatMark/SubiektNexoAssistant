@@ -183,9 +183,58 @@ aside h2 {
   overflow: auto;
   margin-bottom: 12px;
 }
+.recent-row {
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+  padding-right: 3px;
+}
+.recent-row:hover {
+  background: var(--hover);
+}
 .recent {
-  width: 100%;
+  flex: 1;
   font-size: 13px;
+  padding-right: 4px;
+}
+.active .recent {
+  color: var(--accent);
+}
+.recent-row .delete-chat {
+  color: var(--mute);
+}
+.delete-chat:hover:not(:disabled) {
+  color: var(--error);
+  background: var(--panel);
+}
+.delete-chat:disabled,
+.delete-actions button:disabled {
+  opacity: 0.5;
+}
+.recent-row .delete-chat svg {
+  width: 16px;
+}
+.delete-title {
+  overflow-wrap: anywhere;
+}
+.delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.delete-actions button {
+  padding: 11px 14px;
+  border-radius: 10px;
+}
+.cancel-delete {
+  background: var(--hover);
+}
+.confirm-delete {
+  color: white;
+  background: #bf213a;
+}
+.confirm-delete:hover:not(:disabled) {
+  background: #a01830;
 }
 .recent span,
 header strong {

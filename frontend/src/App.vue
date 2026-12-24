@@ -23,6 +23,7 @@ import {
   Search,
   ShieldCheck,
   Sun,
+  Trash2,
   UserRound,
   X
 } from '@lucide/vue'
@@ -31,6 +32,7 @@ import RenameDialog from './RenameDialog.vue'
 import { prompts } from './prompts'
 import {
   ApiError,
+  deleteConversation,
   events,
   localDate,
   request,
@@ -44,13 +46,14 @@ import {
   type Turn
 } from './api'
 
-type Modal = 'login' | 'help' | 'search' | 'library' | 'audit'
+type Modal = 'login' | 'help' | 'search' | 'library' | 'audit' | 'delete'
 const titles = {
   login: 'Zaloguj się',
   help: 'Pomoc i skróty',
   search: 'Szukaj rozmowy',
   library: 'Biblioteka pytań',
-  audit: 'Dziennik zdarzeń'
+  audit: 'Dziennik zdarzeń',
+  delete: 'Usunąć rozmowę?'
 }
 const sources = { auto: 'Wszystkie źródła', erp: 'Subiekt nexo', knowledge: 'Dokumentacja' }
 const role = ref<Role>()
@@ -76,6 +79,7 @@ const error = ref('')
 const historyError = ref('')
 const loading = ref(false)
 const conversations = ref<Conversation[]>([])
+const toDelete = ref<Conversation>()
 const audit = ref<Audit[]>([])
 const turns = ref<Turn[]>([])
 const current = ref('')
@@ -96,6 +100,7 @@ const options = computed(() =>
 )
 let sendOnLogin = false
 let generation = 0
+let historyRequest = 0
 let controller: AbortController | undefined
 let timer: number
 
@@ -129,14 +134,14 @@ function closeMobile() {
 }
 
 async function show(which: Modal, resume = false) {
-  closeMobile()
+  if (which !== 'delete') closeMobile()
   modal.value = which
   sendOnLogin = resume
   modalError.value = search.value = key.value = ''
   visible.value = false
   await nextTick()
   dialog.value?.showModal()
-  dialog.value?.querySelector('input')?.focus()
+  dialog.value?.querySelector<HTMLElement>('input, .cancel-delete')?.focus()
   if (which === 'audit') {
     const id = generation
     try {
@@ -149,14 +154,53 @@ async function show(which: Modal, resume = false) {
 }
 
 async function refresh() {
-  const id = generation
+  const id = ++historyRequest
   historyError.value = ''
   try {
     const result = await request<Conversation[]>('conversations', token)
-    if (id === generation) conversations.value = result
+    if (id === historyRequest) conversations.value = result
   } catch (e) {
-    if (id === generation) historyError.value = describe(e)
+    if (id === historyRequest) historyError.value = describe(e)
   }
+}
+
+function clearDialog() {
+  key.value = ''
+  toDelete.value = undefined
+}
+
+function confirmDelete(conversation: Conversation) {
+  toDelete.value = conversation
+  void show('delete')
+}
+
+async function removeChat() {
+  if (!toDelete.value || busy.value) return
+  const { id } = toDelete.value
+  busy.value = true
+  modalError.value = ''
+  try {
+    await deleteConversation(id, token)
+  } catch (e) {
+    // Rozmowa mogła już zostać usunięta w innej karcie.
+    if (!(e instanceof ApiError && e.status === 404)) {
+      const message = describe(e)
+      if (token) modalError.value = message
+      else error.value = message
+      return
+    }
+  } finally {
+    busy.value = false
+  }
+  dialog.value?.close()
+  conversations.value = conversations.value.filter((c) => c.id !== id)
+  if (current.value === id) {
+    turns.value = []
+    current.value = error.value = ''
+    closeMobile()
+    input.value?.focus()
+  }
+  void refresh()
 }
 
 async function login() {
@@ -204,6 +248,7 @@ function logout() {
   selected.value = undefined
   canRename.value = false
   generation++
+  historyRequest++
   token = ''
   role.value = undefined
   conversations.value = []
@@ -230,7 +275,9 @@ async function openChat(id: string) {
     current.value = id
     scrollDown()
   } catch (e) {
-    if (!operation.signal.aborted) error.value = describe(e)
+    if (operation.signal.aborted) return
+    if (e instanceof ApiError && e.status === 404) void refresh()
+    error.value = describe(e)
   } finally {
     if (!operation.signal.aborted) loading.value = false
   }
@@ -276,6 +323,10 @@ async function submit() {
     void refresh()
   } catch (e) {
     if (operation.signal.aborted) return
+    if (e instanceof ApiError && e.status === 404 && current.value) {
+      reset()
+      void refresh()
+    }
     error.value = describe(e)
     draft.value = question
   } finally {
@@ -343,16 +394,25 @@ onUnmounted(() => {
       <button class="nav" @click="show('library')"><LibraryBig />Biblioteka pytań</button>
       <h2>Ostatnie rozmowy</h2>
       <div class="recents">
-        <button
+        <div
           v-for="c in conversations"
           :key="c.id"
-          class="nav recent"
+          class="recent-row"
           :class="{ active: current === c.id }"
-          :title="c.title"
-          @click="openChat(c.id)"
         >
-          <MessageSquare /><span>{{ c.title }}</span>
-        </button>
+          <button class="nav recent" :title="c.title" @click="openChat(c.id)">
+            <MessageSquare /><span>{{ c.title }}</span>
+          </button>
+          <button
+            class="icon delete-chat"
+            :aria-label="'Usuń rozmowę „' + c.title + '”'"
+            title="Usuń rozmowę"
+            :disabled="loading || !!pending"
+            @click="confirmDelete(c)"
+          >
+            <Trash2 />
+          </button>
+        </div>
         <p v-if="historyError" role="alert">{{ historyError }}</p>
         <div v-else-if="!conversations.length" class="empty">
           <History />
@@ -502,13 +562,16 @@ onUnmounted(() => {
     <dialog
       ref="dialog"
       aria-labelledby="modal-title"
-      @close="key = ''"
-      @click.self="dialog?.close()"
+      @close="clearDialog"
+      @cancel="busy && $event.preventDefault()"
+      @click.self="!busy && dialog?.close()"
     >
       <div class="modal-body">
         <div class="modal-head">
           <h2 id="modal-title">{{ titles[modal] }}</h2>
-          <button class="icon" aria-label="Zamknij" @click="dialog?.close()"><X /></button>
+          <button class="icon" aria-label="Zamknij" :disabled="busy" @click="dialog?.close()">
+            <X />
+          </button>
         </div>
         <p v-if="modalError" role="alert" class="error">{{ modalError }}</p>
         <form v-if="modal === 'login'" @submit.prevent="login">
@@ -541,6 +604,21 @@ onUnmounted(() => {
             {{ busy ? 'Logowanie…' : 'Zaloguj się' }}
           </button>
         </form>
+        <template v-else-if="modal === 'delete' && toDelete">
+          <p class="delete-title">
+            <strong>„{{ toDelete.title }}”</strong>
+          </p>
+          <p>
+            Rozmowa zniknie z historii wszystkich osób korzystających z tego tokenu. Tej operacji
+            nie można cofnąć.
+          </p>
+          <div class="delete-actions">
+            <button class="cancel-delete" :disabled="busy" @click="dialog?.close()">Anuluj</button>
+            <button class="confirm-delete" :disabled="busy" @click="removeChat">
+              <Trash2 />{{ busy ? 'Usuwanie…' : 'Usuń rozmowę' }}
+            </button>
+          </div>
+        </template>
         <template v-else-if="modal === 'search'">
           <div class="field">
             <Search /><input
@@ -570,6 +648,7 @@ onUnmounted(() => {
           <p v-if="!audit.length">Brak zdarzeń do wyświetlenia.</p>
           <div v-for="a in audit" :key="a.id" class="audit">
             <Check v-if="['answered', 'saved'].includes(a.event)" />
+            <Trash2 v-else-if="a.event === 'deleted'" />
             <History v-else-if="['approved', 'running', 'preview'].includes(a.event)" />
             <X v-else />
             <span

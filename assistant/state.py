@@ -65,8 +65,32 @@ class Store:
             ).fetchall()
             return [{**r, "evidence": json.loads(r["evidence"])} for r in reversed(rows)]
 
-    def record(self, actor, conversation, event, tools, question=None, result=None):
+    def delete_conversation(self, actor, conversation):
         with self.connect() as db:
+            deleted = db.execute(
+                "DELETE FROM turns WHERE owner=? AND conversation=?",
+                (actor.owner, conversation),
+            )
+            if not deleted.rowcount:
+                return False
+            db.execute(
+                "INSERT INTO audit(role,conversation,event,tools) VALUES (?,?,'deleted','')",
+                (actor.role, conversation),
+            )
+            return True
+
+    def record(
+        self, actor, conversation, event, tools, question=None, result=None, *, followup=False
+    ):
+        with self.connect() as db:
+            if followup:
+                # Odpowiedź modelu mogła nadejść po usunięciu rozmowy w innej karcie.
+                db.execute("BEGIN IMMEDIATE")
+                if not db.execute(
+                    "SELECT 1 FROM turns WHERE owner=? AND conversation=? LIMIT 1",
+                    (actor.owner, conversation),
+                ).fetchone():
+                    return False
             if result is not None:
                 db.execute(
                     """
@@ -87,6 +111,7 @@ class Store:
             """,
                 (actor.role, conversation, event, ",".join(tools)),
             )
+            return True
 
     def audit(self):
         with self.connect() as db:

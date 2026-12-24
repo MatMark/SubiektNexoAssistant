@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -118,6 +119,53 @@ def test_conversation_isolation_and_audit(client, monkeypatch):
     audit = client.get("/api/audit", headers=OPERATOR).json()
     assert audit[1]["tools"] == "products"
     assert "ABC" not in str(audit)
+
+
+@pytest.mark.parametrize(("owner", "other"), [(OPERATOR, DOCS), (DOCS, OPERATOR)])
+def test_delete_conversation(client, monkeypatch, owner, other):
+    monkeypatch.setattr(llm, "complete", AsyncMock(return_value={"content": "Odpowiedź"}))
+    data = {"question": "Prywatne pytanie"}
+    cid = client.post("/api/chat", json=data, headers=owner).json()["conversation_id"]
+    path = f"/api/conversations/{cid}"
+    followup = {**data, "conversation_id": cid}
+    assert client.post("/api/chat", json=followup, headers=owner).status_code == 200
+    kept = client.post("/api/chat", json=data, headers=owner).json()["conversation_id"]
+    assert client.delete(path).status_code == 401
+    assert client.delete(path, headers=other).status_code == 404
+    assert len(client.get(path, headers=owner).json()) == 2
+    response = client.delete(path, headers=owner)
+    assert response.status_code == 204 and not response.content
+    assert client.delete(path, headers=owner).status_code == 404
+    assert client.get(path, headers=owner).status_code == 404
+    assert client.post("/api/chat", json=followup, headers=owner).status_code == 404
+    remaining = client.get("/api/conversations", headers=owner).json()
+    assert [c["id"] for c in remaining] == [kept]
+    audit = client.get("/api/audit", headers=OPERATOR).json()
+    assert [e["event"] for e in audit if e["conversation"] == cid] == [
+        "deleted",
+        "answered",
+        "answered",
+    ]
+    assert "Prywatne" not in str(audit)
+
+
+def test_late_answer_cannot_restore_deleted_conversation(client, monkeypatch):
+    monkeypatch.setattr(llm, "complete", AsyncMock(return_value={"content": "Początek"}))
+    data = {"question": "Pytanie"}
+    cid = client.post("/api/chat", json=data, headers=DOCS).json()["conversation_id"]
+
+    async def delayed_answer(*args):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as second_tab:
+            deleted = await second_tab.delete(f"/api/conversations/{cid}", headers=DOCS)
+            assert deleted.status_code == 204
+        return {"content": "Spóźniona odpowiedź"}
+
+    monkeypatch.setattr(llm, "complete", delayed_answer)
+    response = client.post("/api/chat", json={**data, "conversation_id": cid}, headers=DOCS)
+    assert response.status_code == 404
+    assert client.get("/api/conversations", headers=DOCS).json() == []
 
 
 def test_prompt_limit_preserves_rows():

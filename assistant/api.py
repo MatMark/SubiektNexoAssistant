@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -126,6 +126,13 @@ def history(conversation_id: UUID, request: Request, user: User):
     return turns
 
 
+@app.delete("/api/conversations/{conversation_id}", status_code=204)
+def delete_conversation(conversation_id: UUID, request: Request, user: User):
+    if not request.app.state.store.delete_conversation(user, str(conversation_id)):
+        raise HTTPException(404, "Brak takiej rozmowy.")
+    return Response(status_code=204)
+
+
 @app.get("/api/audit")
 def audit(request: Request, user: User):
     if user.role != "operator":
@@ -153,7 +160,16 @@ async def chat(payload: Question, request: Request, user: User):
         logger.warning("Błąd rozmowy %s (%s)", conversation, type(error).__name__)
         detail = str(error) if isinstance(error, orchestrator.ServiceError) else "Błąd asystenta."
         raise HTTPException(502, detail) from None
-    store.record(user, conversation, "answered", tools, payload.question, result)
+    if not store.record(
+        user,
+        conversation,
+        "answered",
+        tools,
+        payload.question,
+        result,
+        followup=payload.conversation_id is not None,
+    ):
+        raise HTTPException(404, "Brak takiej rozmowy.")
     return {"conversation_id": conversation, **result}
 
 
