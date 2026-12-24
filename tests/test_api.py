@@ -15,6 +15,7 @@ DOCS = {"Authorization": "Bearer " + "y" * 48}
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("SFERA_WRITES", "0")
     monkeypatch.setenv("API_TOKEN", "x" * 48)
     monkeypatch.setenv("DOCS_TOKEN", "y" * 48)
     monkeypatch.setenv("STATE_DB", str(tmp_path / "chat.sqlite"))
@@ -28,7 +29,15 @@ def client(tmp_path, monkeypatch):
                 inputSchema={"type": "object", "properties": {"term": {"type": "string"}}},
                 annotations=SimpleNamespace(readOnlyHint=name != "orders"),
             )
-            for name in ("products", "stock", "turnover", "search_docs", "sql", "orders")
+            for name in (
+                "products",
+                "stock",
+                "turnover",
+                "search_docs",
+                "sql",
+                "orders",
+                "product_snapshot",
+            )
         ]
         yield SimpleNamespace(list_tools=AsyncMock(return_value=SimpleNamespace(tools=tools)))
 
@@ -52,7 +61,7 @@ def call(name="products", **args):
 def test_auth_and_validation(client):
     assert client.get("/health").status_code == 200
     assert client.get("/api/me").status_code == 401
-    assert client.get("/api/me", headers=DOCS).json() == {"role": "docs"}
+    assert client.get("/api/me", headers=DOCS).json() == {"role": "docs", "can_rename": False}
     assert client.get("/api/audit", headers=DOCS).status_code == 403
     assert client.get("/api/audit", headers=OPERATOR).json() == []
     for data in ({"question": " "}, {"question": "x" * 1501}, {"question": "a", "sql": "x"}):
@@ -64,6 +73,8 @@ def test_auth_and_validation(client):
     [
         (DOCS, call()),
         (OPERATOR, call("orders")),
+        (OPERATOR, call("product_snapshot")),
+        (OPERATOR, call("rename_product")),
         (OPERATOR, call("sql")),
         (OPERATOR, call("products", sql="SELECT 1")),
         (OPERATOR, call("products", term=233)),

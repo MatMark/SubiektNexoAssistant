@@ -23,6 +23,13 @@ class Store:
                     role TEXT NOT NULL, conversation TEXT NOT NULL, event TEXT NOT NULL,
                     tools TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS renames(
+                    id TEXT PRIMARY KEY, owner TEXT NOT NULL, server TEXT NOT NULL,
+                    [database] TEXT NOT NULL, product_id INTEGER NOT NULL, symbol TEXT NOT NULL,
+                    old_name TEXT NOT NULL, new_name TEXT NOT NULL, version TEXT NOT NULL,
+                    expires INTEGER NOT NULL, status TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS by_status ON renames(status, expires);
             """)
 
     @contextmanager

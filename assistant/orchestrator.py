@@ -79,7 +79,7 @@ async def catalog(role, source="auto"):
 
 
 async def invoke(name, arguments):
-    service = "erp" if name in ERP else "knowledge"
+    service = "erp" if name in ERP or name == "product_snapshot" else "knowledge"
     try:
         async with session(service) as client:
             response = await client.call_tool(name, arguments)

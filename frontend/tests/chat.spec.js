@@ -11,7 +11,8 @@ async function setup(page, role) {
     const path = new URL(req.url()).pathname
     if (req.headers().authorization !== 'Bearer ' + token)
       return route.fulfill({ status: 401, json: {} })
-    if (path === '/api/me') return route.fulfill({ json: { role } })
+    if (path === '/api/me')
+      return route.fulfill({ json: { role, can_rename: role === 'operator' } })
     if (path === '/api/conversations')
       return route.fulfill({
         json: turns.length ? [{ id, title: turns[0].question, updated: '2026-03-01 10:30:00' }] : []
@@ -33,6 +34,7 @@ async function setup(page, role) {
                   data: {
                     rows: [
                       {
+                        id: 100000,
                         symbol: 'BANAW200',
                         name: 'Balsam ' + 'N'.repeat(100),
                         net: '34.900000',
@@ -121,4 +123,47 @@ test('na telefonie logowanie po wyborze pytania zachowuje szkic', async ({ page 
   await expect(page.locator('.recent')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('aside')).not.toBeVisible()
+})
+
+test('zmiana wymaga osobnego zatwierdzenia po podglądzie', async ({ page }) => {
+  await setup(page, 'operator')
+  const decisions = []
+  let preview
+  await page.route(/\/api\/renames(?:\/|$)/, (route) => {
+    const req = route.request()
+    if (req.url().endsWith('/renames')) {
+      preview = {
+        ...req.postDataJSON(),
+        server: 'test',
+        database: 'Nexo_Demo',
+        id,
+        status: 'preview',
+        expires: Date.now() / 1000 + 300
+      }
+      return route.fulfill({ json: preview })
+    }
+    if (req.url().endsWith('/decision')) {
+      const decision = req.postDataJSON()
+      decisions.push(decision)
+      return route.fulfill({
+        json: { ...preview, status: decision.approve ? 'approved' : 'cancelled' }
+      })
+    }
+    return route.fulfill({ json: { ...preview, status: 'saved' } })
+  })
+  await login(page)
+  await page.locator('.suggestions button').first().click()
+  await page.locator('.send').click()
+  for (const approve of [false, true]) {
+    await page.getByRole('button', { name: 'Zmień nazwę' }).click()
+    await page.getByLabel('Nowa nazwa').fill('Nazwa po zmianie')
+    await page.getByText('Pokaż podgląd').click()
+    await expect(page.locator('.diff')).toContainText('Nazwa po zmianie')
+    await expect(page.locator('.rename')).toContainText('Nexo_Demo')
+    expect(decisions).not.toContainEqual({ approve: true })
+    await page.getByRole('button', { name: approve ? 'Zatwierdź zapis' : 'Anuluj' }).click()
+    if (!approve) await expect(page.locator('.rename')).not.toBeVisible()
+  }
+  await expect(page.getByRole('status')).toContainText('Zapisano zmianę w nexo')
+  expect(decisions).toEqual([{ approve: false }, { approve: true }])
 })

@@ -16,7 +16,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from assistant import orchestrator
+from assistant import changes, orchestrator
 from assistant.state import Store
 
 logger = logging.getLogger(__name__)
@@ -35,6 +35,7 @@ async def startup(app):
     if len(operator) < 32 or len(docs) < 32 or docs == operator:
         raise RuntimeError("Wymagane są dwa różne tokeny o długości co najmniej 32 znaków.")
     app.state.tokens = {"operator": operator.encode(), "docs": docs.encode()}
+    changes.configure(app)
     app.state.store = Store(os.getenv("STATE_DB", "local/chat.sqlite"))
     yield
 
@@ -71,8 +72,45 @@ def health():
 
 
 @app.get("/api/me")
-def me(user: User):
-    return {"role": user.role}
+def me(request: Request, user: User):
+    return {
+        "role": user.role,
+        "can_rename": user.role == "operator" and bool(request.app.state.target),
+    }
+
+
+@app.post("/api/renames")
+async def rename_preview(request: Request, user: User, draft: changes.Draft):
+    return await changes.preview(request.app.state, user, draft)
+
+
+@app.get("/api/renames/{job_id}")
+def rename_status(job_id: UUID, request: Request, user: User):
+    return changes.inspect_job(request.app.state, user, str(job_id))
+
+
+@app.post("/api/renames/{job_id}/decision")
+def rename_decision(job_id: UUID, request: Request, user: User, decision: changes.Decision):
+    return changes.inspect_job(request.app.state, user, str(job_id), decision)
+
+
+def require_worker(
+    request: Request,
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
+    ],
+):
+    changes.worker_access(request.app.state, credentials)
+
+
+@app.post("/api/sfera/claim", dependencies=[Depends(require_worker)])
+def claim(request: Request, target: changes.Target):
+    return changes.claim(request.app.state, target)
+
+
+@app.post("/api/sfera/{job_id}/result", dependencies=[Depends(require_worker)])
+def finish(job_id: UUID, request: Request, result: changes.Receipt):
+    return changes.finish(request.app.state, str(job_id), result)
 
 
 @app.get("/api/conversations")
@@ -92,7 +130,7 @@ def history(conversation_id: UUID, request: Request, user: User):
 def audit(request: Request, user: User):
     if user.role != "operator":
         raise HTTPException(403, "Brak dostępu do audytu.")
-    return request.app.state.store.audit()
+    return changes.recent_events(request.app.state.store)
 
 
 @app.post("/api/chat")

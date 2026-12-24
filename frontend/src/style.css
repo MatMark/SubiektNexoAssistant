@@ -781,6 +781,7 @@ dialog::backdrop {
   flex: none;
 }
 .audit {
+  overflow-wrap: anywhere;
   padding: 10px 0;
   font-size: 13px;
   border-top: 1px solid var(--line);

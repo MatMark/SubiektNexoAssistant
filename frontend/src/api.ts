@@ -12,6 +12,7 @@ export type Turn = { question: string; answer: string; evidence: Evidence[]; cre
 export type ResponseData = Turn & { conversation_id: string }
 export type Audit = {
   id: number
+  conversation: string
   created: string
   role: Role
   event: string
@@ -60,7 +61,22 @@ export const tools: Record<string, string> = {
   contractors: 'Kontrahenci',
   orders: 'Zamówienia',
   sales: 'Sprzedaż',
-  search_docs: 'Dokumentacja'
+  search_docs: 'Dokumentacja',
+  rename_product: 'Zmiana nazwy produktu'
+}
+
+export const events: Record<string, string> = {
+  answered: 'Odpowiedź',
+  failed: 'Błąd',
+  preview: 'Przygotowano podgląd',
+  cancelled: 'Anulowano',
+  expired: 'Upłynął czas oczekiwania',
+  approved: 'Zatwierdzono. Oczekiwanie na adapter',
+  running: 'Adapter realizuje zlecenie',
+  saved: 'Zapisano zmianę w nexo',
+  conflict: 'Konflikt wersji produktu',
+  rejected: 'Adapter odrzucił zmianę',
+  unknown: 'Brak potwierdzenia wyniku zapisu'
 }
 
 export function localDate(date: string) {

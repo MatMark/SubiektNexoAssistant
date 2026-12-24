@@ -27,9 +27,11 @@ import {
   X
 } from '@lucide/vue'
 import Answer from './Answer.vue'
+import RenameDialog from './RenameDialog.vue'
 import { prompts } from './prompts'
 import {
   ApiError,
+  events,
   localDate,
   request,
   tools,
@@ -37,6 +39,7 @@ import {
   type Conversation,
   type ResponseData,
   type Role,
+  type Row,
   type Source,
   type Turn
 } from './api'
@@ -51,6 +54,8 @@ const titles = {
 }
 const sources = { auto: 'Wszystkie źródła', erp: 'Subiekt nexo', knowledge: 'Dokumentacja' }
 const role = ref<Role>()
+const canRename = ref(false)
+const selected = ref<Row>()
 let token = ''
 const online = ref<boolean>()
 const dark = ref(localStorage.getItem('theme') === 'dark')
@@ -160,10 +165,11 @@ async function login() {
   busy.value = true
   modalError.value = ''
   try {
-    const data = await request<{ role: Role }>('me', candidate)
+    const data = await request<{ role: Role; can_rename: boolean }>('me', candidate)
     if (!dialog.value?.open || modal.value !== 'login' || candidate !== key.value.trim()) return
     token = candidate
     role.value = data.role
+    canRename.value = data.role === 'operator' && !!data.can_rename
     generation++
     online.value = true
     dialog.value.close()
@@ -195,6 +201,8 @@ function reset() {
 }
 
 function logout() {
+  selected.value = undefined
+  canRename.value = false
   generation++
   token = ''
   role.value = undefined
@@ -282,7 +290,7 @@ async function submit() {
 
 function shortcut(event: KeyboardEvent) {
   if (event.key === 'Escape') closeMobile()
-  if (dialog.value?.open || !(event.ctrlKey || event.metaKey)) return
+  if (selected.value || dialog.value?.open || !(event.ctrlKey || event.metaKey)) return
   if (event.key.toLowerCase() === 'k') {
     event.preventDefault()
     show(role.value ? 'search' : 'login')
@@ -420,7 +428,7 @@ onUnmounted(() => {
           <div v-if="loading" class="thinking">Wczytuję rozmowę…</div>
           <article v-for="(turn, i) in turns" :key="i">
             <div class="bubble">{{ turn.question }}</div>
-            <Answer :turn="turn" />
+            <Answer :turn="turn" :can-rename="canRename" @rename="selected = $event" />
           </article>
           <article v-if="pending">
             <div class="bubble">{{ pending }}</div>
@@ -485,6 +493,12 @@ onUnmounted(() => {
       <footer>Asystent może się mylić. Sprawdź ważne informacje w źródłach.</footer>
     </main>
 
+    <RenameDialog
+      v-if="selected && canRename"
+      :token="token"
+      :product="selected"
+      @close="selected = undefined"
+    />
     <dialog
       ref="dialog"
       aria-labelledby="modal-title"
@@ -555,7 +569,9 @@ onUnmounted(() => {
         <template v-else-if="modal === 'audit'">
           <p v-if="!audit.length">Brak zdarzeń do wyświetlenia.</p>
           <div v-for="a in audit" :key="a.id" class="audit">
-            <Check v-if="a.event === 'answered'" /><X v-else />
+            <Check v-if="['answered', 'saved'].includes(a.event)" />
+            <History v-else-if="['approved', 'running', 'preview'].includes(a.event)" />
+            <X v-else />
             <span
               >{{
                 a.tools
@@ -567,8 +583,9 @@ onUnmounted(() => {
               }}
               <small
                 >{{ a.role === 'docs' ? 'Czytelnik' : 'Operator' }} ·
-                {{ a.event === 'answered' ? 'Odpowiedź' : 'Błąd' }}</small
+                {{ events[a.event] ?? a.event }}</small
               >
+              <small v-if="a.tools === 'rename_product'">{{ a.conversation }}</small>
             </span>
             <small>{{ localDate(a.created) }}</small>
           </div>

@@ -17,6 +17,10 @@ services:
     environment:
       API_TOKEN: ${API_TOKEN:-}
       DOCS_TOKEN: ${DOCS_TOKEN:-}
+      SFERA_WRITES: ${SFERA_WRITES:-0}
+      SFERA_TOKEN: ${SFERA_TOKEN:-}
+      SFERA_SERVER: ${SFERA_SERVER:-}
+      SFERA_DATABASE: ${SFERA_DATABASE:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-http://llm:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       LLM_API_KEY: ${LLM_API_KEY:-}

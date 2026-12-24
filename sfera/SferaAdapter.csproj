@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NexoBin>$(NEXO_SDK)\Bin</NexoBin>
+  </PropertyGroup>
+  <Target Name="CheckNexoSdk" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(NexoBin)\InsERT.Moria.Sfera.dll')"
+           Text="Ustaw NEXO_SDK na katalog SDK nexo zawierający Bin." />
+  </Target>
+  <ItemGroup>
+    <Reference Include="$(NexoBin)\InsERT.Moria.API.dll" />
+    <Reference Include="$(NexoBin)\InsERT.Moria.ModelDanych.dll" />
+    <Reference Include="$(NexoBin)\InsERT.Moria.Sfera.dll" />
+    <Reference Include="$(NexoBin)\InsERT.Mox.Core.dll" />
+    <Reference Include="$(NexoBin)\InsERT.Mox.EntityFramework.Core.dll" />
+    <Reference Include="$(NexoBin)\InsERT.Mox.EntityFrameworkSupport.dll" />
+    <Reference Include="$(NexoBin)\System.Data.SqlClient.dll" />
+    <Content Include="$(NexoBin)\Xml.pak;$(NexoBin)\sni.dll;$(NexoBin)\ijwhost.dll;$(NexoBin)\Microsoft.Data.SqlClient.SNI.dll"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

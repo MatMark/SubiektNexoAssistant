@@ -10,6 +10,7 @@ def test_catalog_is_read_only():
     tools = asyncio.run(erp.server.list_tools())
     assert {t.name for t in tools} == {
         "products",
+        "product_snapshot",
         "stock",
         "contractors",
         "orders",

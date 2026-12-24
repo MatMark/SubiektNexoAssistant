@@ -1,15 +1,17 @@
 # Subiekt Nexo Assistant
 
-Asystent do rozmowy o danych Subiekta nexo i dokumentacji InsERT. Projekt powstaje etapami.
+Asystent do rozmowy o danych Subiekta nexo i dokumentacji InsERT.
 FastAPI łączy API modelu z serwerami MCP ERP i MCP Knowledge. Pierwszy odczytuje
 dane z Microsoft SQL Server, drugi przeszukuje lokalną dokumentację w PostgreSQL
-z pgvector. Interfejs Vue jest częścią obrazu FastAPI. Operacje zapisu przez
-adapter C# i Sferę pozostają kolejnym etapem.
+z pgvector. Interfejs Vue jest częścią obrazu FastAPI. Opcjonalny adapter C#
+obsługuje zatwierdzoną zmianę nazwy produktu przez Sferę na Windows.
+Model ma dostęp wyłącznie do odczytu. Domyślnie zapisy są wyłączone.
 
 ## Konfiguracja lokalna
 
 W katalogu repozytorium wykonaj `python scripts/init_env.py`. Skrypt utworzy
-`data/docs` i wygeneruje w lokalnym `.env` dwa hasła do PostgreSQL oraz dwa tokeny API.
+`data/docs` i wygeneruje w lokalnym `.env` dwa hasła do PostgreSQL, dwa tokeny
+użytkowników API i osobny token adaptera Sfery.
 Pozostawi istniejące wartości. Nie usuwaj haseł przy zachowaniu wolumenu PostgreSQL.
 Pliki `.env`, dokumenty i biblioteki SDK pozostają poza Git i kontekstem budowania obrazów.
 
@@ -100,7 +102,7 @@ Zmiana tokenu odcina dostęp do jego wcześniejszych rozmów.
 | `POST /api/chat` | Pytanie oraz opcjonalny identyfikator kontynuowanej rozmowy |
 | `GET /api/conversations` | Do 100 ostatnich rozmów właściciela tokenu |
 | `GET /api/conversations/{id}` | Do 100 ostatnich tur wybranej rozmowy |
-| `GET /api/audit` | Ostatnie 100 zdarzeń czatu, rola, wynik i nazwy wywołanych narzędzi |
+| `GET /api/audit` | Ostatnie 100 zdarzeń czatu i zmian, rola, wynik i nazwy operacji |
 
 Przykładowe wywołanie z PowerShell po uruchomieniu usług i zaindeksowaniu SDK
 
@@ -124,6 +126,74 @@ liczb przez model. Pozostałe narzędzia dostarczają modelowi kontekst do odpow
 Historia z wynikami MCP pozostaje w niezaszyfrowanej bazie
 SQLite w wolumenie `history` lub w `local/chat.sqlite` na Windows do czasu usunięcia
 przez administratora. Ogranicz dostęp do tych plików. Audyt nie przechowuje treści rozmów.
+
+## Zmiana nazwy produktu przez Sferę
+
+Zapis wymaga lokalnego adaptera Windows x64, SDK nexo zgodnego z wersją bazy,
+.NET 8 Desktop Runtime i uprawnionego operatora nexo z dostępem do Sfery.
+Adapter łączy się z SQL Server kontem Windows, a z nexo jako wskazany operator.
+Login i hasło operatora podaje się przy uruchomieniu adaptera. FastAPI i model
+nie otrzymują tych danych. W obu wariantach wdrożenia adapter komunikuje się
+z FastAPI przez `127.0.0.1:18080` i nie otwiera własnego portu.
+
+### Kompilacja i sprawdzenie bez zapisu
+
+Uruchom w PowerShell z katalogu repozytorium. Dostosuj ścieżkę do własnego SDK.
+
+```powershell
+$env:NEXO_SDK = "$HOME\Downloads\nexoSDK_59.2.1.9164"
+dotnet build sfera/SferaAdapter.csproj -c Release
+& .\sfera\bin\Release\net8.0-windows10.0.17763.0\win-x64\SferaAdapter.exe --check
+```
+
+Test `--check` ładuje biblioteki SDK, kompiluje metodę operacji przez JIT i sprawdza
+walidację na sztucznym zleceniu. Nie loguje się do nexo. Na SDK 59.2.1.9164 kompilacja
+zakończyła się z ostrzeżeniem MSB3277 o wersjach `mscorlib` w zależnościach biblioteki
+C1.WPF. Test lokalny przeszedł. Logowanie operatora i rzeczywisty zapis w nexo
+pozostają do sprawdzenia na kopii testowej z odpowiednimi uprawnieniami.
+
+### Włączenie zapisu
+
+1. Uruchom ponownie `python scripts/init_env.py`, jeśli konfiguracja pochodzi ze starszej
+   wersji projektu. Zachowaj osobny losowy `SFERA_TOKEN`. Nie używaj go do logowania w Vue.
+2. Na docelowej kopii testowej odczytaj wartości następującym zapytaniem administratora.
+
+   ```sql
+   SELECT CONVERT(nvarchar(128), SERVERPROPERTY('ServerName')) AS SFERA_SERVER,
+          DB_NAME() AS SFERA_DATABASE
+   ```
+
+3. Wpisz dokładne wyniki do `.env` jako `SFERA_SERVER` i `SFERA_DATABASE`.
+   Serwer musi być osiągalny po tej nazwie z Windows. Ustaw `SFERA_WRITES=1`.
+   Konto odczytu wskazane w `ERP_ODBC` nadal potrzebuje jedynie uprawnień SELECT.
+4. Odtwórz kontenery poleceniem `docker compose --profile local up -d --build --wait`
+   lub zrestartuj backend Windows. Na stacji Windows ze zmienną `NEXO_SDK` w osobnym
+   terminalu wykonaj `uv run --frozen python scripts/run_sfera.py`. Uruchamiaj go wyłącznie
+   przy zaufanym lokalnym API. Zaloguj się ponownie w przeglądarce tokenem operatora.
+5. Wyszukaj produkt, rozwiń tabelę **Asortyment**, wybierz **Zmień nazwę** i **Pokaż podgląd**.
+   Porównaj bazę, symbol, identyfikator oraz obie nazwy. **Anuluj** zamyka zlecenie.
+   **Zatwierdź zapis** przekazuje je do wykonania. Zamknięcie okna po potwierdzeniu
+   nie odwołuje operacji. Po zmianie sprawdź wynik w dzienniku i wyszukaj produkt ponownie.
+
+Do wyłączenia zatrzymaj adapter, ustaw `SFERA_WRITES=0` i odtwórz proces API.
+Token operatora jest wspólny dla wszystkich jego posiadaczy. Włączenie zapisu
+daje każdemu z nich prawo do zatwierdzania tej operacji.
+
+### Przebieg i ograniczenia
+
+- `POST /api/renames` porównuje wynik z tabeli z bieżącym odczytem MCP
+  `product_snapshot`. Ten odczyt nie jest udostępniany LLM. Podgląd jest ważny 5 minut.
+- `POST /api/renames/{id}/decision` przyjmuje wyłącznie pole logiczne `approve`.
+  Podglądu nie można zmienić w trakcie zatwierdzania. Do sprawdzenia wyniku służy
+  `GET /api/renames/{id}`.
+- Adapter ma 60 sekund na jednorazowe pobranie zatwierdzonego zlecenia przez
+  `POST /api/sfera/claim`. Następnie ma 180 sekund na rozpoczęcie zapisu. Sprawdza
+  cel, identyfikator, symbol, poprzednią nazwę i wersję rekordu przed `Zapisz()`.
+  Przekazuje wynik przez `POST /api/sfera/{id}/result`.
+- Zlecenia wraz z nazwami i stanem pozostają w tej samej lokalnej bazie SQLite
+  co historia rozmów. Audyt zawiera identyfikator operacji i etapy wykonania.
+  Brak potwierdzenia po pobraniu zlecenia oznacza stan `unknown`. Nie ma automatycznego
+  ponawiania. Sprawdź kartotekę w nexo przed kolejną próbą.
 
 ## Uruchomienie MCP ERP
 

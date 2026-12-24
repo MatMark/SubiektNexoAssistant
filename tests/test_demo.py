@@ -6,8 +6,11 @@ import sys
 from decimal import Decimal
 
 import pytest
+from fastapi.testclient import TestClient
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+
+from assistant.api import app
 
 pytestmark = pytest.mark.skipif(not os.getenv("DEMO_ODBC"), reason="Brak DEMO_ODBC")
 
@@ -31,6 +34,7 @@ async def run_checks():
             ("orders", {}),
             ("contractors", {"term": "a"}),
             ("sales", CASES[2][1]),
+            ("product_snapshot", {"product_id": 100000}),
         ]:
             result = await client.call_tool(name, args)
             assert not result.isError, name
@@ -46,6 +50,39 @@ def demo():
 def test_product(demo):
     assert [r["symbol"] for r in demo[0]["rows"]] == ["BANAW200"]
     assert Decimal(demo[0]["rows"][0]["net"]) > 0
+
+
+def test_snapshot(demo):
+    (row,) = demo[6]["rows"]
+    assert row["symbol"] == "BANAW200"
+    assert row["old_name"] == demo[0]["rows"][0]["name"]
+    assert row["server"] and row["database"]
+    assert len(bytes.fromhex(row["version"])) == 8
+
+
+def test_preview_cancel_only(demo, tmp_path, monkeypatch):
+    """Odczyt przez MCP, podgląd w tymczasowej bazie FastAPI. Bez adaptera i bez zatwierdzenia."""
+    row = demo[6]["rows"][0]
+    for key, value in {
+        "STATE_DB": str(tmp_path / "demo.sqlite"),
+        "API_TOKEN": "a" * 48,
+        "DOCS_TOKEN": "b" * 48,
+        "SFERA_TOKEN": "c" * 48,
+        "SFERA_SERVER": row["server"],
+        "SFERA_DATABASE": row["database"],
+        "SFERA_WRITES": "1",
+        "ERP_TRANSPORT": "stdio",
+        "ERP_ODBC": os.environ["DEMO_ODBC"],
+    }.items():
+        monkeypatch.setenv(key, value)
+    with TestClient(app, headers={"Authorization": "Bearer " + "a" * 48}) as client:
+        body = {key: row[key] for key in ["product_id", "symbol", "old_name"]}
+        result = client.post("/api/renames", json={**body, "new_name": "Podgląd testowy"})
+        assert result.status_code == 200 and result.json()["status"] == "preview"
+        decision = client.post(
+            "/api/renames/" + result.json()["id"] + "/decision", json={"approve": False}
+        )
+        assert decision.json()["status"] == "cancelled"
 
 
 def test_stock(demo):

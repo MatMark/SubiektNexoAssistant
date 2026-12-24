@@ -108,6 +108,24 @@ async def products(term: Text) -> dict[str, Any]:
 
 
 @server.tool(annotations=READ)
+async def product_snapshot(
+    product_id: Annotated[int, Field(gt=0, le=2147483647)],
+) -> dict[str, Any]:
+    """Odczyt do podglądu zmiany w panelu operatora. Poza katalogiem narzędzi LLM."""
+    return await query(
+        """
+        SELECT a.Id product_id, a.Symbol symbol, a.Nazwa old_name,
+               CONVERT(varchar(16), CONVERT(binary(8), a.TimeStamp), 2) version,
+               CONVERT(nvarchar(128), SERVERPROPERTY('ServerName')) [server],
+               DB_NAME() [database]
+        FROM ModelDanychContainer.Asortymenty a
+        WHERE a.Id=? AND a.IsInRecycleBin=0
+        """,
+        product_id,
+    )
+
+
+@server.tool(annotations=READ)
 async def stock(
     term: Text | None = None,
     warehouse: Text | None = None,
