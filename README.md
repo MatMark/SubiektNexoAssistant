@@ -3,12 +3,15 @@
 **[Szybki start z Docker Compose](QUICKSTART.md)** zawiera polecenia pierwszej
 instalacji i codziennego uruchamiania Vue, API, modelu oraz usług MCP.
 
-Asystent do rozmowy o danych Subiekta nexo i dokumentacji InsERT.
-FastAPI łączy API modelu z serwerami MCP ERP i MCP Knowledge. Pierwszy odczytuje
-dane z Microsoft SQL Server, drugi przeszukuje lokalną dokumentację w PostgreSQL
-z pgvector. Interfejs Vue jest częścią obrazu FastAPI. Opcjonalny adapter C#
-obsługuje zatwierdzoną zmianę nazwy produktu przez Sferę na Windows.
-Model ma dostęp wyłącznie do odczytu. Domyślnie zapisy są wyłączone.
+Asystent odpowiada po polsku na pytania o dane Subiekta nexo i dokumentację InsERT.
+Duży model językowy (**LLM**, *Large Language Model*) rozpoznaje intencję użytkownika
+i dobiera narzędzia. FastAPI wywołuje je przez **MCP** (*Model Context Protocol*).
+
+Raporty ERP powstają bezpośrednio z danych odczytanych z Microsoft SQL Server.
+Przy pytaniach o dokumentację asystent wyszukuje fragmenty i na ich podstawie
+[generuje odpowiedź (RAG)](#jak-działa-rag). Model ma dostęp wyłącznie do odczytu.
+Po zatwierdzeniu przez operatora adapter C# może zmienić nazwę produktu przez
+Sferę na Windows. Domyślnie zapisy są wyłączone.
 
 ## Zrzuty ekranu
 
@@ -28,8 +31,8 @@ z przykładowymi odpowiedziami API. Zapis przez Sferę jest symulowany.
 
 ## Jak działa system
 
-W typowej instalacji Docker Compose uruchamia FastAPI, oba serwery MCP, lokalny
-model i PostgreSQL. SQL Server z bazą nexo działa poza Compose. Poniżej strzałki
+W typowej instalacji Docker Compose uruchamia FastAPI z interfejsem Vue, oba serwery
+MCP, lokalny LLM i PostgreSQL z pgvector. SQL Server z bazą nexo działa poza Compose. Strzałki
 wskazują, kto inicjuje połączenie. Linie przerywane oznaczają opcjonalne ścieżki.
 
 ```mermaid
@@ -39,7 +42,7 @@ flowchart TB
         Vite["frontend · Vite"]
         API["api · FastAPI<br/>autoryzacja i klient MCP"]
         State[("SQLite<br/>historia, audyt, zlecenia")]
-        LLM["llm · Ollama<br/>Qwen3"]
+        LLM["llm · Ollama<br/>Qwen3 (LLM)"]
         ERP["erp · MCP ERP"]
         KB["knowledge<br/>MCP Knowledge"]
         Import["index · importer<br/>podział tekstu i wektory E5"]
@@ -58,7 +61,7 @@ flowchart TB
     API -->|MCP HTTP| ERP
     API -->|MCP HTTP| KB
     ERP -->|ODBC · SELECT| SQL
-    KB -->|odczyt indeksu| PG
+    KB -->|hybrydowe IR| PG
     Import -->|odczyt plików| Docs
     Import -->|budowa indeksu| PG
     Worker -.->|pobranie zlecenia i wynik| API
@@ -71,26 +74,48 @@ flowchart TB
 Wpisanie samego symbolu z literami i cyframi (np. `PEFLEUR15`) uruchamia bezpośrednio
 odczyt `products` przez MCP ERP. FastAPI pokazuje nazwę i ceny z kartoteki.
 Tak samo działa rozpoznane polecenie zmiany nazwy lub dopytanie o cenę jednego
-produktu. Pozostałe pytania przechodzą przez model według poniższego schematu.
+produktu. Przy pozostałych pytaniach asystent korzysta z LLM.
 
 1. Vue wysyła pytanie, źródło i opcjonalny identyfikator rozmowy do `POST /api/chat`.
    FastAPI sprawdza token, odczytuje do trzech poprzednich tur z SQLite i pobiera
    z MCP katalog narzędzi dostępnych dla tej roli i źródła.
-2. FastAPI wysyła kontekst i opisy narzędzi do modelu. Model wskazuje do trzech
-   wywołań. Backend sprawdza nazwy i argumenty przed wysłaniem żądań do MCP.
-   Jeśli model zwróci sam tekst, aplikacja poprosi o szczegóły.
-3. **Dane firmy.** MCP ERP wykonuje ustalony, parametryzowany odczyt SQL.
-   Dla wszystkich sześciu narzędzi backend formatuje wyniki bezpośrednio
-   z wierszy MCP. W tabeli pod odpowiedzią można sprawdzić dane i zastosowane filtry.
-4. **Dokumentacja.** Jednorazowy importer przygotowuje indeks z `data/docs`.
-   Przy pytaniu MCP Knowledge tworzy wektor E5, łączy wyniki wyszukiwania
-   tekstowego i wektorowego, po czym zwraca fragmenty wraz ze źródłami.
-   Dla pytań o samą dokumentację FastAPI przekazuje pytanie i znalezione fragmenty
-   modelowi do opracowania odpowiedzi. Przy jednoczesnym odczycie ERP aplikacja
-   pokazuje raport biznesowy i osobno fragmenty dokumentacji.
+2. W ramach przetwarzania języka naturalnego (**NLP**, *Natural Language Processing*)
+   LLM interpretuje pytanie i kontekst rozmowy. Dla pytania „Które produkty
+   w magazynie MAG mają mniej niż 50 sztuk?” może zaproponować wywołanie
+   narzędzia `stock` z parametrami `warehouse=MAG` i `below=50`.
+3. FastAPI sprawdza nazwy i argumenty maksymalnie trzech wywołań, a następnie
+   wysyła je do odpowiednich serwerów MCP. Jeśli LLM zwróci sam tekst zamiast
+   wywołania narzędzia, aplikacja poprosi o szczegóły.
+4. Sposób przygotowania odpowiedzi zależy od źródła.
+   - **Dane firmy.** MCP ERP wykonuje ustalony, parametryzowany odczyt SQL.
+     Dla wszystkich sześciu narzędzi backend formatuje wyniki bezpośrednio z wierszy MCP.
+     W tabeli pod odpowiedzią można sprawdzić dane i zastosowane filtry.
+   - **Dokumentacja.** Asystent stosuje **RAG** (*Retrieval-Augmented Generation*),
+     czyli generowanie odpowiedzi na podstawie wyszukanych fragmentów dokumentacji.
+     [Przykład poniżej](#jak-działa-rag) pokazuje oba etapy.
+   - **Oba źródła w jednej odpowiedzi.** Aplikacja pokazuje raport ERP i osobno
+     fragmenty dokumentacji.
 5. FastAPI zapisuje udaną turę z wynikami narzędzi w SQLite. Vue wyświetla
    odpowiedź, tabele i fragmenty źródeł. Audyt rejestruje również błędy.
    Lista rozmów, wyszukiwanie tytułów i usuwanie historii działają bez modelu i MCP.
+
+### Jak działa RAG
+
+Gdy pytasz „Jaką długość ma symbol waluty według dokumentacji nexo?”,
+asystent wykonuje dwa kroki.
+
+1. **IR** (*Information Retrieval*) to wyszukiwanie informacji. Narzędzie
+   `search_docs` serwera MCP Knowledge łączy dopasowanie słów z podobieństwem
+   wektorów E5. W tym przykładzie zwraca m.in. opis pola `Symbol` z sekcji
+   `Waluty` wraz z nazwą pliku i identyfikatorem sekcji.
+2. Do sformułowania odpowiedzi asystent wykorzystuje generatywną sztuczną
+   inteligencję (**GenAI**, *Generative AI*). FastAPI przekazuje pytanie i znalezione
+   fragmenty do LLM. Na ich podstawie model odpowiada „Symbol waluty ma 3 znaki”.
+   Jeśli wyszukiwarka nie zwróci żadnych fragmentów, aplikacja pomija generowanie
+   i prosi o doprecyzowanie.
+
+W czacie możesz [rozwinąć fragment dokumentacji](frontend/screenshots/dokumentacja.png)
+i porównać odpowiedź z opisem pola.
 
 ### Jak sprawdzić odpowiedź
 
@@ -178,7 +203,7 @@ FastAPI uruchamia MCP ERP jako proces przez stdio. Z hosta łączy się z Ollam�
 | [sfera](sfera/README.md) | Adapter Windows i integracja z SDK InsERT |
 | [scripts](scripts/README.md) | Konfiguracja środowiska, konta SQL, modelu E5 i adaptera |
 | [tests](tests/README.md) | Testy Pythona i odczyty kontrolne z bazy demo |
-| [evaluation](evaluation/README.md) | Pytania wzorcowe oraz pomiary ERP i RAG |
+| [evaluation](evaluation/README.md) | Pytania wzorcowe, testy odpowiedzi ERP i ocena wyszukiwania informacji (IR) |
 
 ## Konfiguracja lokalna
 
@@ -526,7 +551,8 @@ według [instrukcji E5](https://huggingface.co/intfloat/multilingual-e5-small).
 Po zmianie dokumentów powtórz `docker compose run --rm index`. Import zastępuje cały
 indeks w jednej transakcji. Przy błędzie lub pustym katalogu zachowuje poprzednią wersję.
 
-Narzędzie `search_docs(question, limit=5)` działa pod adresem
+Za wyszukiwanie informacji (IR) odpowiada narzędzie `search_docs(question, limit=5)`
+udostępniane przez serwer MCP Knowledge pod adresem
 `http://knowledge:8000/mcp` w wewnętrznej sieci Compose. Zwraca nazwę dokumentu,
 lokalizację źródła i treść fragmentu. Łączy 40 najbliższych wektorów według odległości
 cosinusowej z maksymalnie 40 wynikami pełnotekstowymi za pomocą Reciprocal Rank Fusion.
@@ -540,7 +566,8 @@ odpowiedź wzorcową i wyrażenia potwierdzające odpowiedź. Skrypt przekazuje 
 wyłącznie pytanie. Sprawdza pozycję pierwszego trafienia sekcji i obecność wszystkich
 wymaganych wyrażeń w jednym fragmencie właściwej sekcji wśród pięciu wyników.
 MRR@5 to średnia odwrotność pozycji pierwszego trafienia, z zerem przy braku trafienia.
-Te metryki dotyczą wyszukiwania. Odpowiedzi wzorcowe służą do osobnej oceny generacji.
+Te metryki oceniają etap **IR** w procesie **RAG**. Trafienie właściwego fragmentu
+nie gwarantuje poprawnej odpowiedzi LLM. Do jej osobnej oceny służą odpowiedzi wzorcowe.
 
 Pomiar lokalny z 24.12.2026 obejmował 1501 sekcji i 3934 fragmenty z pliku
 HTML w SDK 59.2.1.9164. Nagłówek pliku wskazuje wersję 59.2.0.9147.
@@ -613,4 +640,5 @@ Pierwotnie poprawne były 2/3 swobodnie wygenerowanych odpowiedzi. Po wprowadzen
 raportów liczbowych z danych MCP poprawne były 3/3 odpowiedzi aplikacji.
 To powtórzenie tych samych trzech pytań na jednej kopii demo. Dodatkowo pytanie
 o długość symbolu waluty przez API z tokenem dokumentacji zwróciło 3 znaki
-z właściwym źródłem `Waluty`. Pozostałe pytania RAG oceniono na etapie wyszukiwania.
+z właściwym źródłem `Waluty`. Dla pozostałych pytań z zestawu RAG oceniono tylko
+[wyszukiwanie informacji (IR)](#pomiar-wyszukiwania).

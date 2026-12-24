@@ -8,7 +8,7 @@ osobny moduł. Pełny [schemat połączeń](../README.md#jak-działa-system) pok
 | Plik | Odpowiedzialność |
 | --- | --- |
 | [api.py](api.py) | FastAPI, weryfikacja tokenów, trasy czatu i zleceń, serwowanie zbudowanego Vue |
-| [orchestrator.py](orchestrator.py) | Kontekst rozmowy, API modelu, katalog MCP i walidacja argumentów wywołań |
+| [orchestrator.py](orchestrator.py) | Kontekst rozmowy, komunikacja z LLM, walidacja wywołań MCP i generowanie odpowiedzi w procesie RAG |
 | [product_chat.py](product_chat.py) | Wyszukiwanie po symbolu oraz propozycja nazwy z czatu na podstawie aktualnego odczytu ERP |
 | [reports.py](reports.py) | Formatowanie źródłowych wyników wszystkich sześciu narzędzi ERP, obsługa braków i wyników częściowych |
 | [state.py](state.py) | SQLite, rozmowy właściciela tokenu, usuwanie historii, audyt i tabele zleceń |
@@ -20,7 +20,7 @@ osobny moduł. Pełny [schemat połączeń](../README.md#jak-działa-system) pok
 | Moduł | Zastosowanie |
 | --- | --- |
 | [erp.py](erp.py) | Serwer MCP ERP. Stałe zapytania SELECT z parametrami ODBC. Odczyt `product_snapshot` służy wyłącznie do podglądu zmiany. |
-| [knowledge.py](knowledge.py) | Serwer MCP Knowledge. Łączy rankingi z pgvector i wyszukiwania tekstowego w PostgreSQL. |
+| [knowledge.py](knowledge.py) | Serwer MCP Knowledge odpowiada za [wyszukiwanie informacji (IR) w procesie RAG](../README.md#jak-działa-rag). Łączy wyniki wyszukiwania wektorowego i tekstowego w PostgreSQL. |
 | [documents.py](documents.py) | Rozpoznawanie sekcji HTML z SDK, import Markdown i TXT, podział na fragmenty oraz normalizacja słów. |
 | [embeddings.py](embeddings.py) | Lokalne wektory E5 dla dokumentów i pytań, obliczane przez ONNX Runtime. |
 | [index.py](index.py) | Jednorazowe przygotowanie tabel, uprawnień i indeksu w PostgreSQL. |

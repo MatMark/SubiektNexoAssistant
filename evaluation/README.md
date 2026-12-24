@@ -12,7 +12,8 @@ sekcję `document`, odpowiedź wzorcową `answer` i listę wyrażeń `evidence`.
 docker compose exec -T knowledge python -m evaluation.rag
 ```
 
-[rag.py](rag.py) wysyła do MCP Knowledge samo pytanie. Sprawdza pierwszą pozycję
+[rag.py](rag.py) mierzy jakość wyszukiwania informacji (IR) w [procesie RAG](../README.md#jak-działa-rag).
+Skrypt wysyła do MCP Knowledge samo pytanie. Sprawdza pierwszą pozycję
 właściwej sekcji, trafienia w pierwszej piątce oraz obecność wszystkich wyrażeń
 w jednym fragmencie tej sekcji. Odpowiedzi wzorcowe służą do oddzielnej oceny
 tekstu wygenerowanego przez LLM. Pomiar wymaga [gotowego indeksu](../README.md#mcp-knowledge-i-wyszukiwanie-dokumentacji).
