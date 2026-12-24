@@ -1,0 +1,19 @@
+name: nexo-assistant
+services:
+  erp:
+    build:
+      context: .
+      target: erp
+    environment:
+      ERP_ODBC: ${ERP_ODBC:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [erp]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
+networks:
+  erp: {}

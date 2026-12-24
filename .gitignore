@@ -1,0 +1,36 @@
+# Lokalne ustawienia i sekrety
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.key
+local/
+secrets/
+# Bazy, SDK i dokumenty
+*.bak
+*.mdf
+*.ldf
+*.chm
+*.dll
+*.sqlite*
+data/
+sdk/
+# Narzędzia
+.venv/
+.uv-cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+node_modules/
+dist/
+bin/
+obj/
+.vs/
+.idea/
+.vscode/
+*.user
+*.log
+.DS_Store

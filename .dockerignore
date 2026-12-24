@@ -1,0 +1,7 @@
+**
+!pyproject.toml
+!uv.lock
+!assistant/
+!assistant/**/*.py
+!tests/
+!tests/**/*.py

@@ -1,0 +1,1 @@
+"""Asystent Subiekta nexo."""
