@@ -8,6 +8,7 @@ przez względne adresy `/api/*` i `/health`.
 | --- | --- |
 | [src](src/README.md) | Komponenty Vue, obsługa API, style i przykładowe pytania |
 | [public](public/README.md) | Grafiki SVG dostępne ze stałych adresów |
+| [screenshots](screenshots/README.md) | Zrzuty ekranu do dokumentacji projektu |
 | [tests](tests/README.md) | Scenariusze Playwright w Chrome |
 | [index.html](index.html) | Dokument startowy i punkt montowania Vue |
 | [vite.config.js](vite.config.js) | Konfiguracja Vue, proxy API i odświeżanie plików w Dockerze |

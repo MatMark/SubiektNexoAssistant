@@ -10,6 +10,22 @@ z pgvector. Interfejs Vue jest częścią obrazu FastAPI. Opcjonalny adapter C#
 obsługuje zatwierdzoną zmianę nazwy produktu przez Sferę na Windows.
 Model ma dostęp wyłącznie do odczytu. Domyślnie zapisy są wyłączone.
 
+## Zrzuty ekranu
+
+Kliknij zrzut, aby zobaczyć go w pełnym rozmiarze. Widoki pochodzą z aplikacji Vue
+z przykładowymi odpowiedziami API. Zapis przez Sferę jest symulowany.
+
+| Nowa rozmowa | Niskie stany magazynowe |
+| --- | --- |
+| [![Ekran startowy z historią rozmów, wyborem źródła i przykładowymi pytaniami](frontend/screenshots/start.png)](frontend/screenshots/start.png) | [![Trzy produkty w magazynie MAG z dostępnością poniżej 50 sztuk](frontend/screenshots/magazyn.png)](frontend/screenshots/magazyn.png) |
+| Wybierz źródło danych lub zacznij od gotowego pytania. | Rozwiń tabelę, żeby sprawdzić magazyn, próg i ilości dla poszczególnych produktów. |
+| **Obroty za miesiąc** | **Wyszukiwanie w dokumentacji** |
+| [![Raport w trybie ciemnym z obrotami netto i brutto za marzec 2026 oraz liczbą dokumentów](frontend/screenshots/obroty.png)](frontend/screenshots/obroty.png) | [![Odpowiedź o długości symbolu waluty z rozwiniętym opisem tabeli Waluty](frontend/screenshots/dokumentacja.png)](frontend/screenshots/dokumentacja.png) |
+| Sprawdź okres, liczbę dokumentów i kwoty w walucie sprzedaży. | Porównaj odpowiedź z fragmentem dokumentacji, na którym się opiera. |
+| **Zmiana nazwy produktu** | **Wynik operacji w czacie** |
+| [![Formularz z proponowaną nazwą produktu KUB01 i przyciskiem Pokaż podgląd](frontend/screenshots/podglad.png)](frontend/screenshots/podglad.png) | [![Czat potwierdza przyjęcie zlecenia dla KUB01, a następnie zapis nowej nazwy w nexo](frontend/screenshots/potwierdzenie.png)](frontend/screenshots/potwierdzenie.png) |
+| Sprawdź nazwę z polecenia. Przed zapisem operator osobno zatwierdza zmianę w podglądzie. | Czat pokazuje przyjęcie zlecenia, a po odpowiedzi adaptera wyświetla wynik. |
+
 ## Jak działa system
 
 W typowej instalacji Docker Compose uruchamia FastAPI, oba serwery MCP, lokalny
