@@ -1,5 +1,49 @@
 name: nexo-assistant
+x-knowledge: &knowledge
+  image: nexo-assistant-knowledge
+  build:
+    context: .
+    target: knowledge
+  networks: [knowledge]
+  depends_on:
+    db:
+      condition: service_healthy
+
 services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: nexo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    networks: [knowledge]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "nexo"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  knowledge:
+    <<: *knowledge
+    environment:
+      PGPASSWORD: ${KNOWLEDGE_PASSWORD:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
+  index:
+    <<: *knowledge
+    profiles: [tools]
+    command: ["python", "-m", "assistant.index"]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      KNOWLEDGE_PASSWORD: ${KNOWLEDGE_PASSWORD:-}
+    volumes:
+      - ./data/docs:/docs:ro
+
   erp:
     build:
       context: .
@@ -17,3 +61,8 @@ services:
 
 networks:
   erp: {}
+  knowledge:
+    internal: true
+
+volumes:
+  postgres: {}

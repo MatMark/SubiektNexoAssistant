@@ -5,3 +5,8 @@
 !assistant/**/*.py
 !tests/
 !tests/**/*.py
+!scripts/
+!scripts/download_e5.py
+!evaluation/
+!evaluation/*.json
+!evaluation/*.py

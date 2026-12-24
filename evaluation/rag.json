@@ -1,0 +1,311 @@
+[
+  {
+    "question": "Ile znaków może zawierać symbol asortymentu?",
+    "document": "Asortymenty",
+    "answer": "Symbol asortymentu ma od 1 do 64 znaków.",
+    "evidence": [
+      "Symbol asortymentu",
+      "1 do 64"
+    ]
+  },
+  {
+    "question": "W której kolumnie kartoteki asortymentu jest cena ewidencyjna?",
+    "document": "Asortymenty",
+    "answer": "CenaEwidencyjna w tabeli Asortymenty.",
+    "evidence": [
+      "CenaEwidencyjna (decimal)"
+    ]
+  },
+  {
+    "question": "Gdzie znajdę domyślną ilość towaru wstawianą na dokument sprzedaży?",
+    "document": "Asortymenty",
+    "answer": "W polu DomyslnaIloscSprzedazy.",
+    "evidence": [
+      "DomyslnaIloscSprzedazy"
+    ]
+  },
+  {
+    "question": "Jak długa może być nazwa asortymentu według opisu SDK?",
+    "document": "Asortymenty",
+    "answer": "Opis wymaga od 1 do 255 znaków.",
+    "evidence": [
+      "Nazwa asortymentu",
+      "1 do 255"
+    ]
+  },
+  {
+    "question": "Ile cenników bazowych może mieć jeden poziom cen?",
+    "document": "Cenniki",
+    "answer": "Na danym poziomie cen może być jeden cennik bazowy.",
+    "evidence": [
+      "Bazowy",
+      "Tylko jeden cennik"
+    ]
+  },
+  {
+    "question": "Które pole zawiera datę publikacji cennika?",
+    "document": "Cenniki",
+    "answer": "DataZatwierdzenia oznacza zatwierdzenie lub publikację cennika.",
+    "evidence": [
+      "DataZatwierdzenia",
+      "opublikowania"
+    ]
+  },
+  {
+    "question": "Jaki próg sprzedaży obowiązuje dla głównej pozycji cennika?",
+    "document": "PozycjeCennika",
+    "answer": "IloscMinAsortymentu ma dla pozycji głównych wartość 0.",
+    "evidence": [
+      "IloscMinAsortymentu",
+      "wartość 0"
+    ]
+  },
+  {
+    "question": "Które pole pozycji cennika zawiera cenę brutto?",
+    "document": "PozycjeCennika",
+    "answer": "Wartość zapisuje kolumna CenaBrutto.",
+    "evidence": [
+      "CenaBrutto (decimal)"
+    ]
+  },
+  {
+    "question": "Czy symbol magazynu musi być unikalny i jaki ma limit długości?",
+    "document": "Magazyny",
+    "answer": "Tak, ma od 1 do 32 znaków.",
+    "evidence": [
+      "Symbol magazynu",
+      "Unikalny",
+      "1 do 32"
+    ]
+  },
+  {
+    "question": "Gdzie ustala się, czy magazyn uwzględnia termin ważności partii podczas dysponowania towarem?",
+    "document": "Magazyny",
+    "answer": "Na magazynie służy do tego UwzgledniajTerminWaznosci.",
+    "evidence": [
+      "UwzgledniajTerminWaznosci"
+    ]
+  },
+  {
+    "question": "W jakiej jednostce nexo podaje ilość dostępną w stanach magazynowych?",
+    "document": "StanyMagazynowe",
+    "answer": "IloscDostepna jest wyrażona w jednostce magazynowej.",
+    "evidence": [
+      "IloscDostepna",
+      "w jednostce magazynowej"
+    ]
+  },
+  {
+    "question": "Co oznacza ilość zadysponowana w stanie magazynowym?",
+    "document": "StanyMagazynowe",
+    "answer": "IloscZadysponowana opisuje tymczasową rezerwację w trakcie wystawiania dokumentu.",
+    "evidence": [
+      "IloscZadysponowana",
+      "tymczasowa rezerwacja"
+    ]
+  },
+  {
+    "question": "Jak w stanach magazynowych znaleźć ilość zarezerwowaną dostawowo?",
+    "document": "StanyMagazynowe",
+    "answer": "Służy do tego IloscZarezerwowanaDostawowo.",
+    "evidence": [
+      "IloscZarezerwowanaDostawowo"
+    ]
+  },
+  {
+    "question": "Jaka jest maksymalna długość nazwy skróconej podmiotu?",
+    "document": "Podmioty",
+    "answer": "NazwaSkrocona może mieć do 128 znaków.",
+    "evidence": [
+      "NazwaSkrocona",
+      "128 znaków"
+    ]
+  },
+  {
+    "question": "W którym polu nagłówka dokumentu jest termin realizacji zamówienia?",
+    "document": "Dokumenty",
+    "answer": "W Dokumenty.TerminRealizacji.",
+    "evidence": [
+      "TerminRealizacji (datetime2)",
+      "zamówień"
+    ]
+  },
+  {
+    "question": "Jak nazywa się kolumna z pełną sygnaturą numeru wewnętrznego dokumentu?",
+    "document": "Dokumenty",
+    "answer": "NumerWewnetrzny_PelnaSygnatura.",
+    "evidence": [
+      "NumerWewnetrzny_PelnaSygnatura"
+    ]
+  },
+  {
+    "question": "Które pole statusu mówi, że dokument został unieważniony?",
+    "document": "StatusyDokumentow",
+    "answer": "Flaga Uniewazniony w StatusyDokumentow.",
+    "evidence": [
+      "Uniewazniony (bit)"
+    ]
+  },
+  {
+    "question": "W którym polu statusu dokumentu określony jest typ rezerwacji?",
+    "document": "StatusyDokumentow",
+    "answer": "W polu TypRezerwacji.",
+    "evidence": [
+      "TypRezerwacji (tinyint)"
+    ]
+  },
+  {
+    "question": "Ile znaków mieści symbol jednostki miary dla urządzeń fiskalnych?",
+    "document": "JednostkiMiar",
+    "answer": "SymbolDlaUrzadzeniaFiskalnego mieści do 10 znaków.",
+    "evidence": [
+      "SymbolDlaUrzadzeniaFiskalnego",
+      "10 znaków"
+    ]
+  },
+  {
+    "question": "Co przyjmuje się za jednostkową masę netto, jeśli jej nie wpisano?",
+    "document": "JednostkiMiarAsortymentow",
+    "answer": "Przy braku MasaNetto przyjmuje się masę brutto.",
+    "evidence": [
+      "MasaNetto (decimal)",
+      "masa brutto"
+    ]
+  },
+  {
+    "question": "Który identyfikator łączy asortyment z jego jednostką magazynową?",
+    "document": "JednostkiMiarAsortymentow",
+    "answer": "AsortymentMagazynowy_Id w JednostkiMiarAsortymentow.",
+    "evidence": [
+      "AsortymentMagazynowy_Id (int)"
+    ]
+  },
+  {
+    "question": "Jaką długość ma symbol waluty?",
+    "document": "Waluty",
+    "answer": "Dokładnie 3 znaki.",
+    "evidence": [
+      "Symbol waluty",
+      "3 znaki"
+    ]
+  },
+  {
+    "question": "Co kontroluje PrecyzjaCeny w tabeli Waluty?",
+    "document": "Waluty",
+    "answer": "Precyzję cen na dokumentach i w cennikach.",
+    "evidence": [
+      "PrecyzjaCeny",
+      "dokumentach oraz w cennikach"
+    ]
+  },
+  {
+    "question": "W jakim zakresie podaje się rabat procentowy ceny pozycji dokumentu?",
+    "document": "PozycjeDokumentu",
+    "answer": "Cena_RabatProcent przyjmuje wartości od 0 do 1.",
+    "evidence": [
+      "Cena_RabatProcent",
+      "od 0 do 1"
+    ]
+  },
+  {
+    "question": "Co oznacza IloscWJednostceBazowej dla pozycji dokumentu?",
+    "document": "PozycjeDokumentu",
+    "answer": "Ilość pozycji po przeliczeniu na jednostkę magazynową.",
+    "evidence": [
+      "IloscWJednostceBazowej",
+      "jednostkę magazynową"
+    ]
+  },
+  {
+    "question": "Jaka jest maksymalna długość kodu kreskowego w tabeli KodyKreskowe?",
+    "document": "KodyKreskowe",
+    "answer": "Kolumna Kod mieści 128 znaków.",
+    "evidence": [
+      "Kod (nvarchar(128))"
+    ]
+  },
+  {
+    "question": "Która flaga stawki VAT wskazuje na zwolnienie z opodatkowania?",
+    "document": "StawkiVat",
+    "answer": "Zwolniona w tabeli StawkiVat.",
+    "evidence": [
+      "Zwolniona (bit)"
+    ]
+  },
+  {
+    "question": "Gdzie forma płatności określa minimalną kwotę raty?",
+    "document": "FormyPlatnosci",
+    "answer": "W kolumnie MinimalnaKwotaRaty.",
+    "evidence": [
+      "MinimalnaKwotaRaty (decimal)"
+    ]
+  },
+  {
+    "question": "Jak nazywa się pole z datą ważności partii?",
+    "document": "Partie",
+    "answer": "W tabeli Partie jest to Termin.",
+    "evidence": [
+      "Termin (datetime2) Termin ważności partii"
+    ]
+  },
+  {
+    "question": "Gdzie zapisany jest termin ważności rezerwacji?",
+    "document": "Rezerwacje",
+    "answer": "W Rezerwacje.Termin.",
+    "evidence": [
+      "Termin (datetime2) Termin ważności rezerwacji"
+    ]
+  },
+  {
+    "question": "W jakiej jednostce określa się już zrealizowaną ilość rezerwacji?",
+    "document": "Rezerwacje",
+    "answer": "IloscZrealizowana wyrażona jest w jednostce magazynowej.",
+    "evidence": [
+      "IloscZrealizowana",
+      "jednostce magazynowej"
+    ]
+  },
+  {
+    "question": "Jak znaleźć numery dokumentów realizujących pozycję ZK?",
+    "document": "StanyRealizacjiZamowien",
+    "answer": "W polu NumeryDokumentowRealizujacych tabeli StanyRealizacjiZamowien.",
+    "evidence": [
+      "NumeryDokumentowRealizujacych"
+    ]
+  },
+  {
+    "question": "Jakiego pola używać zamiast nieużywanego pola Procentowy w rabatach?",
+    "document": "Rabaty",
+    "answer": "Należy użyć RodzajRabatu.",
+    "evidence": [
+      "Procentowy (bit)",
+      "RodzajRabatu"
+    ]
+  },
+  {
+    "question": "Jak ustalić, czy kurs waluty dokumentu był edytowany ręcznie?",
+    "document": "KursyWalutyDokumentu",
+    "answer": "Sprawdzić flagę RecznieEdytowany.",
+    "evidence": [
+      "RecznieEdytowany (bit)"
+    ]
+  },
+  {
+    "question": "W której kolumnie adres jest przechowywany jako jedna linia tekstu?",
+    "document": "Adresy",
+    "answer": "W Adresy.LiniaCalosc.",
+    "evidence": [
+      "LiniaCalosc",
+      "jedną linię"
+    ]
+  },
+  {
+    "question": "Ile znaków może mieć kod pocztowy w szczegółach adresu?",
+    "document": "AdresySzczegoly",
+    "answer": "Od 1 do 10 znaków.",
+    "evidence": [
+      "KodPocztowy",
+      "1 do 10"
+    ]
+  }
+]

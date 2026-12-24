@@ -124,7 +124,7 @@ async def stock(
         JOIN ModelDanychContainer.Asortymenty a ON a.Id=s.Asortyment_Id
         JOIN ModelDanychContainer.Magazyny m ON m.Id=s.Magazyn_Id
         LEFT JOIN ModelDanychContainer.JednostkiMiarAsortymentow ja
-            ON ja.AsortymentPodstawowej_Id=a.Id
+            ON ja.AsortymentMagazynowy_Id=a.Id
         LEFT JOIN ModelDanychContainer.JednostkiMiar j ON j.Id=ja.JednostkaMiary_Id
         WHERE a.IsInRecycleBin=0 AND (a.Nazwa LIKE ? ESCAPE '!' OR a.Symbol LIKE ? ESCAPE '!')
           AND (?=0 OR m.Symbol=?)

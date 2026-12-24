@@ -50,6 +50,7 @@ def test_product(demo):
 
 def test_stock(demo):
     assert not demo[1]["truncated"]
+    assert all(r["unit"] for r in demo[1]["rows"])
     assert [(r["symbol"], Decimal(r["available"])) for r in demo[1]["rows"]] == [
         ("ZESO20", 18),
         ("OPKSK", 38),
