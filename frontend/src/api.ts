@@ -4,13 +4,26 @@ export type Conversation = { id: string; title: string; updated: string }
 export type DocumentHit = { document: string; source: string; passage: string }
 export type Row = Record<string, string | number | null>
 export type RenameSelection = { product: Row; suggestedName?: string }
+export type Rename = {
+  id: string
+  symbol: string
+  old_name: string
+  new_name: string
+  status: string
+}
 export type Evidence = {
   tool: string
   suggested_name?: string
   arguments: Row
   data: { rows?: Row[]; truncated?: boolean; results?: DocumentHit[]; scope?: string }
 }
-export type Turn = { question: string; answer: string; evidence: Evidence[]; created?: string }
+export type Turn = {
+  question: string
+  answer: string
+  evidence: Evidence[]
+  created?: string
+  renames?: Rename[]
+}
 export type ResponseData = Turn & { conversation_id: string }
 export type Audit = {
   id: number

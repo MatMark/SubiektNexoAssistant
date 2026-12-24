@@ -120,7 +120,10 @@ def conversations(request: Request, user: User):
 
 @app.get("/api/conversations/{conversation_id}")
 def history(conversation_id: UUID, request: Request, user: User):
-    turns = request.app.state.store.history(user.owner, str(conversation_id))
+    store = request.app.state.store
+    if user.role == "operator":
+        changes.expire_jobs(store)
+    turns = store.history(user.owner, str(conversation_id), include_changes=user.role == "operator")
     if not turns:
         raise HTTPException(404, "Brak takiej rozmowy.")
     return turns
@@ -137,7 +140,9 @@ def delete_conversation(conversation_id: UUID, request: Request, user: User):
 def audit(request: Request, user: User):
     if user.role != "operator":
         raise HTTPException(403, "Brak dostępu do audytu.")
-    return changes.recent_events(request.app.state.store)
+    store = request.app.state.store
+    changes.expire_jobs(store)
+    return store.audit()
 
 
 @app.post("/api/chat")

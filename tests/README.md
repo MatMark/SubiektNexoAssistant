@@ -10,7 +10,7 @@ uv run --frozen --extra knowledge ruff check
 
 | Zestaw | Co sprawdza |
 | --- | --- |
-| [test_api.py](test_api.py) | Role, katalog narzędzi, raporty, audyt i historię, także usunięcie rozmowy podczas oczekiwania na odpowiedź |
+| [test_api.py](test_api.py) | Role, narzędzia, raporty, odrzucanie fikcyjnych danych i odpowiedzi bez odczytu, audyt i historię rozmów |
 | [test_changes.py](test_changes.py) | Podgląd, potwierdzanie, uprawnienia, terminy i jednokrotne przydzielanie zleceń |
 | [test_erp.py](test_erp.py) | Parametry i ograniczenia odczytów MCP ERP |
 | [test_demo.py](test_demo.py) | Dane kontrolne z rzeczywistej kopii demo, podgląd i anulowanie bez zapisu w nexo |

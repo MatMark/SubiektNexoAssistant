@@ -29,6 +29,7 @@ import {
 } from '@lucide/vue'
 import Answer from './Answer.vue'
 import RenameDialog from './RenameDialog.vue'
+import RenameNotice from './RenameNotice.vue'
 import { prompts } from './prompts'
 import {
   ApiError,
@@ -41,6 +42,7 @@ import {
   type Conversation,
   type ResponseData,
   type Role,
+  type Rename,
   type RenameSelection,
   type Source,
   type Turn
@@ -298,6 +300,21 @@ function scrollDown() {
   })
 }
 
+function accepted(job: Rename) {
+  selected.value = undefined
+  const last = turns.value.at(-1)
+  if (!last || last.renames?.some((item) => item.id === job.id)) return
+  last.renames ??= []
+  last.renames.push(job)
+  scrollDown()
+  input.value?.focus({ preventScroll: true })
+}
+
+function followStatus() {
+  const el = stream.value
+  if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 60) scrollDown()
+}
+
 async function submit() {
   const question = draft.value.trim()
   if (!question || pending.value || loading.value) return
@@ -489,6 +506,13 @@ onUnmounted(() => {
           <article v-for="(turn, i) in turns" :key="i">
             <div class="bubble">{{ turn.question }}</div>
             <Answer :turn="turn" :can-rename="canRename" @rename="selected = $event" />
+            <RenameNotice
+              v-for="job in turn.renames"
+              :key="job.id"
+              :job="job"
+              :token="token"
+              @updated="followStatus"
+            />
           </article>
           <article v-if="pending">
             <div class="bubble">{{ pending }}</div>
@@ -556,9 +580,11 @@ onUnmounted(() => {
     <RenameDialog
       v-if="selected && canRename"
       :token="token"
+      :conversation-id="current"
       :product="selected.product"
       :suggested-name="selected.suggestedName"
       @close="selected = undefined"
+      @accepted="accepted"
     />
     <dialog
       ref="dialog"

@@ -1,30 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { ArrowDown, ShieldCheck, X } from '@lucide/vue'
-import { ApiError, events, request, type RenameSelection } from './api'
+import { ApiError, events, request, type Rename, type RenameSelection } from './api'
 
-type Job = {
-  id: string
+type Job = Rename & {
+  conversation_id?: string
   server: string
   database: string
   product_id: number
-  symbol: string
-  old_name: string
-  new_name: string
-  status: string
   expires: number
   adapter_seen: boolean
 }
-const props = defineProps<RenameSelection & { token: string }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<RenameSelection & { token: string; conversationId: string }>()
+const emit = defineEmits<{ close: []; accepted: [job: Rename] }>()
 const dialog = ref<HTMLDialogElement>()
 const name = ref(props.suggestedName ?? String(props.product.name))
 const job = ref<Job>()
 const busy = ref(false)
 const error = ref('')
-const waiting = computed(() => ['approved', 'running'].includes(job.value?.status ?? ''))
-let timer: number
-let active = true
+const unverified = ref(false)
 
 async function preview() {
   if (busy.value || job.value) return
@@ -44,36 +38,46 @@ async function preview() {
   }
 }
 
-async function refresh() {
-  if (!job.value || !active) return
+async function checkAdapter() {
+  if (!job.value || busy.value) return
+  busy.value = true
   try {
-    job.value = await request<Job>('renames/' + job.value.id, props.token)
+    job.value = await request<Job>(
+      'renames/' + job.value.id,
+      props.token,
+      undefined,
+      AbortSignal.timeout(10000)
+    )
+    unverified.value = false
     error.value = ''
-    if (waiting.value && active) timer = window.setTimeout(refresh, 2000)
+    if (job.value.conversation_id === props.conversationId) emit('accepted', job.value)
   } catch {
+    unverified.value = true
     error.value =
       'Nie udało się sprawdzić stanu. Sprawdź operację w dzienniku i w nexo przed kolejną próbą.'
+  } finally {
+    busy.value = false
   }
 }
 
-async function checkAdapter() {
-  busy.value = true
-  await refresh()
-  busy.value = false
-}
-
 async function decide(approve: boolean) {
-  if (!job.value || busy.value || job.value.status !== 'preview') return
+  if (!job.value || busy.value || unverified.value || job.value.status !== 'preview') return
   busy.value = true
   try {
-    job.value = await request<Job>('renames/' + job.value.id + '/decision', props.token, {
-      approve
-    })
-    if (approve) await refresh()
+    job.value = await request<Job>(
+      'renames/' + job.value.id + '/decision',
+      props.token,
+      { approve, conversation_id: approve ? props.conversationId : undefined },
+      AbortSignal.timeout(15000)
+    )
+    if (approve) emit('accepted', job.value)
     else emit('close')
-  } catch {
-    await refresh()
-    if (job.value.status === 'preview') error.value = 'Nie udało się przekazać decyzji.'
+  } catch (e) {
+    // Odpowiedź mogła zaginąć po przyjęciu zlecenia. Sprawdź stan bez ponawiania decyzji.
+    busy.value = false
+    await checkAdapter()
+    if (!error.value && job.value.status === 'preview')
+      error.value = e instanceof ApiError ? e.message : 'Nie udało się przekazać decyzji.'
   } finally {
     busy.value = false
   }
@@ -85,10 +89,6 @@ function close() {
   else emit('close')
 }
 onMounted(() => dialog.value?.showModal())
-onUnmounted(() => {
-  active = false
-  window.clearTimeout(timer)
-})
 </script>
 <template>
   <dialog ref="dialog" aria-labelledby="rename-title" @cancel.prevent="close">
@@ -119,7 +119,7 @@ onUnmounted(() => {
           <small>Po zmianie</small><strong>{{ job.new_name }}</strong>
         </div>
         <p
-          v-if="!job.adapter_seen && ['preview', 'approved'].includes(job.status)"
+          v-if="!unverified && !job.adapter_seen && ['preview', 'approved'].includes(job.status)"
           class="error"
           role="alert"
         >
@@ -135,7 +135,10 @@ onUnmounted(() => {
             Sprawdź ponownie
           </button>
         </p>
-        <template v-if="job.status === 'preview'">
+        <button v-if="unverified" class="recheck" :disabled="busy" @click="checkAdapter">
+          Sprawdź stan zlecenia
+        </button>
+        <template v-else-if="job.status === 'preview'">
           <p>
             Potwierdzenie zleci zapis przez Sferę. Podgląd jest ważny do
             {{ new Date(job.expires * 1000).toLocaleTimeString('pl-PL') }}.
@@ -150,17 +153,6 @@ onUnmounted(() => {
         <template v-else>
           <p role="status">
             <strong>{{ events[job.status] }}</strong>
-          </p>
-          <p v-if="waiting">Możesz zamknąć okno i sprawdzić wynik w dzienniku zdarzeń.</p>
-          <p v-if="job.status === 'conflict'">
-            Produkt zmienił się po odczycie. Wyszukaj go ponownie.
-          </p>
-          <p v-if="job.status === 'unknown'">
-            Sprawdź dane bezpośrednio w nexo przed kolejną próbą.
-          </p>
-          <p v-if="job.status === 'saved'">
-            Wyszukaj produkt ponownie, aby zobaczyć bieżące dane. Historia rozmowy zachowuje
-            wcześniejszy wynik.
           </p>
           <small>Identyfikator operacji {{ job.id }}</small>
         </template>

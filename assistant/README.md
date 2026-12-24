@@ -10,7 +10,7 @@ osobny moduł. Pełny [schemat połączeń](../README.md#jak-działa-system) pok
 | [api.py](api.py) | FastAPI, weryfikacja tokenów, trasy czatu i zleceń, serwowanie zbudowanego Vue |
 | [orchestrator.py](orchestrator.py) | Kontekst rozmowy, API modelu, katalog MCP i walidacja argumentów wywołań |
 | [product_chat.py](product_chat.py) | Wyszukiwanie po symbolu oraz propozycja nazwy z czatu na podstawie aktualnego odczytu ERP |
-| [reports.py](reports.py) | Formatowanie stanów magazynowych i obrotów bez generowania kwot przez model |
+| [reports.py](reports.py) | Formatowanie źródłowych wyników wszystkich sześciu narzędzi ERP, obsługa braków i wyników częściowych |
 | [state.py](state.py) | SQLite, rozmowy właściciela tokenu, usuwanie historii, audyt i tabele zleceń |
 | [changes.py](changes.py) | Podgląd zmiany nazwy, decyzja operatora, terminy i obsługa adaptera Sfery |
 | [windows.py](windows.py) | Lokalny start FastAPI z MCP ERP przez stdio i pozostałymi usługami w Dockerze |
@@ -25,7 +25,8 @@ osobny moduł. Pełny [schemat połączeń](../README.md#jak-działa-system) pok
 | [embeddings.py](embeddings.py) | Lokalne wektory E5 dla dokumentów i pytań, obliczane przez ONNX Runtime. |
 | [index.py](index.py) | Jednorazowe przygotowanie tabel, uprawnień i indeksu w PostgreSQL. |
 
-Przy dodawaniu narzędzia ERP sprawdź listę dopuszczonych narzędzi w
-`orchestrator.py`, zakres uprawnień [konta SQL](../scripts/setup_erp_reader.py)
+Przy dodawaniu narzędzia ERP przygotuj funkcję formatującą i wpis w `REPORTS`
+w `reports.py`. Klucze tego słownika wyznaczają zbiór narzędzi ERP dostępnych
+modelowi. Sprawdź zakres uprawnień [konta SQL](../scripts/setup_erp_reader.py)
 oraz [testy ERP](../tests/test_erp.py). Operacje zapisu obsługuje
 [adapter Sfery](../sfera/README.md).

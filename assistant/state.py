@@ -30,12 +30,18 @@ class Store:
                     expires INTEGER NOT NULL, status TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS by_status ON renames(status, expires);
+                CREATE TABLE IF NOT EXISTS chat_renames(
+                    job_id TEXT PRIMARY KEY REFERENCES renames(id),
+                    turn_id INTEGER NOT NULL REFERENCES turns(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS by_turn ON chat_renames(turn_id);
             """)
 
     @contextmanager
     def connect(self):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
             yield db
 
     def conversations(self, owner):
@@ -54,16 +60,36 @@ class Store:
                 )
             ]
 
-    def history(self, owner, conversation, limit=100):
+    def history(self, owner, conversation, limit=100, *, include_changes=False):
         with self.connect() as db:
+            db.execute("BEGIN")
             rows = db.execute(
                 """
-                SELECT question, answer, evidence, created FROM turns
+                SELECT id, question, answer, evidence, created FROM turns
                 WHERE owner=? AND conversation=? ORDER BY id DESC LIMIT ?
             """,
                 (owner, conversation, limit),
             ).fetchall()
-            return [{**r, "evidence": json.loads(r["evidence"])} for r in reversed(rows)]
+            turns = {}
+            for row in reversed(rows):
+                turn = dict(row)
+                turn["evidence"] = json.loads(turn["evidence"])
+                turns[turn.pop("id")] = turn
+            if include_changes and turns:
+                for job in db.execute(
+                    """
+                    SELECT t.id turn_id, r.id, r.symbol, r.old_name, r.new_name, r.status
+                    FROM turns t JOIN chat_renames c ON c.turn_id=t.id
+                    JOIN renames r ON r.id=c.job_id AND r.owner=t.owner
+                    WHERE t.owner=? AND t.conversation=? AND t.id>=?
+                    ORDER BY c.rowid
+                    """,
+                    (owner, conversation, min(turns)),
+                ):
+                    item = dict(job)
+                    turn = turns[item.pop("turn_id")]
+                    turn.setdefault("renames", []).append(item)
+            return list(turns.values())
 
     def delete_conversation(self, actor, conversation):
         with self.connect() as db:

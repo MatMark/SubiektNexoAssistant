@@ -12,7 +12,9 @@ modelu, tokenów z `.env` ani działającej Sfery.
 | Usunięcie aktywnej rozmowy | Anulowanie zachowuje treść, potwierdzenie czyści widok i wyniki wyszukiwania |
 | Błąd usuwania na telefonie | Można ponowić próbę, a szkic innej rozmowy pozostaje                         |
 | Propozycja nazwy z czatu   | Formularz przejmuje nazwę z wiadomości, a podgląd ostrzega o braku adaptera  |
-| Zmiana nazwy produktu      | Po podglądzie potrzebna jest osobna decyzja operatora                        |
+| Zmiana nazwy produktu      | Po zatwierdzeniu czat potwierdza przyjęcie, a następnie zapis w nexo        |
+| Powrót do rozmowy          | Czat wznawia sprawdzanie statusu i pokazuje konflikt wersji produktu         |
+| Utrata połączenia          | Operator może ponowić odczyt stanu bez powtórnego zlecania zapisu           |
 
 ## Uruchamianie
 

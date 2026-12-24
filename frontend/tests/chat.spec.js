@@ -229,6 +229,7 @@ test('polecenie w czacie uzupełnia nazwę, a brak adaptera jest widoczny przed 
   await expect(page.locator('.diff')).toContainText(product.name)
   await page.getByRole('button', { name: 'Anuluj' }).click()
   await expect(page.locator('.rename')).not.toBeVisible()
+  await expect(page.locator('.notice')).toHaveCount(0)
   expect(calls).toEqual([
     { product_id: product.id, symbol: product.symbol, old_name: product.name, new_name: proposed },
     { approve: false }
@@ -274,6 +275,87 @@ test('zmiana wymaga osobnego zatwierdzenia po podglądzie', async ({ page }) => 
     await page.getByRole('button', { name: approve ? 'Zatwierdź zapis' : 'Anuluj' }).click()
     if (!approve) await expect(page.locator('.rename')).not.toBeVisible()
   }
-  await expect(page.getByRole('status')).toContainText('Zapisano zmianę w nexo')
-  expect(decisions).toEqual([{ approve: false }, { approve: true }])
+  const notice = page.locator('.stream .notice')
+  await expect(page.locator('.rename')).not.toBeVisible()
+  await expect(notice).toContainText('Przyjęto zlecenie zmiany nazwy · BANAW200')
+  await expect(notice).toContainText('Nazwa po zmianie')
+  await expect(notice).toContainText('Zapisano zmianę w nexo')
+  await expect(notice).toContainText('Przyjęto zlecenie')
+  expect(decisions).toEqual([{ approve: false }, { approve: true, conversation_id: id }])
+})
+
+test('powrót do czatu wznawia sprawdzanie i pokazuje konflikt bez powtórnego zapisu', async ({
+  page
+}) => {
+  await setup(page, 'operator')
+  await login(page)
+  await page.locator('textarea').fill('Pokaż balsam')
+  await page.locator('.send').click()
+  await page.locator('.new-chat').click()
+  const job = {
+    id,
+    symbol: 'BANAW200',
+    old_name: 'Balsam',
+    new_name: 'Balsam test',
+    status: 'running'
+  }
+  await page.route('**/api/conversations/' + id, (route) =>
+    route.fulfill({
+      json: [{ question: 'Pokaż balsam', answer: 'Balsam', evidence: [], renames: [job] }]
+    })
+  )
+  const calls = []
+  await page.route('**/api/renames/**', (route) => {
+    calls.push(route.request().method())
+    return route.fulfill({ json: { ...job, status: 'conflict' } })
+  })
+  await page.locator('.recent').first().click()
+  const notice = page.locator('.notice')
+  await expect(notice).toContainText('Sfera zapisuje zmianę')
+  await expect(notice).toContainText('Konflikt wersji produktu')
+  await expect(notice).not.toContainText('Zapisano zmianę')
+  await page.setViewportSize({ width: 360, height: 720 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  expect(calls).toEqual(['GET'])
+})
+
+test('utrata odpowiedzi po zatwierdzeniu nie powoduje ponowienia zapisu', async ({ page }) => {
+  await setup(page, 'operator')
+  await login(page)
+  let preview
+  let decisions = 0
+  let checked = false
+  await page.route(/\/api\/renames(?:\/|$)/, (route) => {
+    const req = route.request()
+    if (req.url().endsWith('/renames')) {
+      preview = {
+        ...req.postDataJSON(),
+        id,
+        status: 'preview',
+        adapter_seen: true,
+        expires: Date.now() / 1000 + 300
+      }
+      return route.fulfill({ json: preview })
+    }
+    if (req.url().endsWith('/decision')) {
+      decisions++
+      return route.abort()
+    }
+    if (decisions === 1 && !checked) {
+      checked = true
+      return route.fulfill({ status: 503, json: {} })
+    }
+    return route.fulfill({ json: { ...preview, conversation_id: id, status: 'unknown' } })
+  })
+  await page.locator('textarea').fill('Pokaż balsam')
+  await page.locator('.send').click()
+  await page.getByRole('button', { name: 'Zmień nazwę' }).click()
+  await page.getByLabel('Nowa nazwa').fill('Test')
+  await page.getByText('Pokaż podgląd').click()
+  await page.getByText('Zatwierdź zapis').click()
+  await expect(page.getByText('Zatwierdź zapis')).not.toBeVisible()
+  await page.getByText('Sprawdź stan zlecenia').click()
+  await expect(page.locator('.notice')).toContainText('Brak potwierdzenia wyniku zapisu')
+  await expect(page.locator('.notice')).not.toContainText('Zapisano zmianę')
+  expect(decisions).toBe(1)
 })

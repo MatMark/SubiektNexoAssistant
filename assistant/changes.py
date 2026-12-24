@@ -5,7 +5,7 @@ import re
 import secrets
 import time
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -42,6 +42,7 @@ class Draft(Payload):
 
 class Decision(Payload):
     approve: bool
+    conversation_id: UUID | None = Field(default=None, strict=False)
 
 
 class Receipt(Payload):
@@ -100,10 +101,9 @@ def public(row, state):
     return job
 
 
-def recent_events(store):
+def expire_jobs(store):
     with store.connect() as db:
         expire(db, int(time.time()))
-    return store.audit()
 
 
 async def preview(state, user, draft):
@@ -163,6 +163,18 @@ def inspect_job(state, user, job_id, decision=None):
             if row["status"] != "preview":
                 raise HTTPException(409, "Podgląd wygasł lub decyzja już zapadła.")
             status = "approved" if decision.approve else "cancelled"
+            if decision.approve and decision.conversation_id:
+                # Zlecenie i jego powiązanie z rozmową muszą zostać zapisane razem.
+                linked = db.execute(
+                    """
+                    INSERT INTO chat_renames(job_id, turn_id)
+                    SELECT ?, id FROM turns WHERE owner=? AND conversation=?
+                    ORDER BY id DESC LIMIT 1
+                    """,
+                    (job_id, user.owner, str(decision.conversation_id)),
+                )
+                if not linked.rowcount:
+                    raise HTTPException(404, "Brak takiej rozmowy. Zlecenie nie zostało przyjęte.")
             row = db.execute(
                 """
                 UPDATE renames SET status=?, expires=? WHERE id=? RETURNING *
@@ -170,7 +182,12 @@ def inspect_job(state, user, job_id, decision=None):
                 (status, now + 60, job_id),
             ).fetchone()
             audit(db, job_id, status)
-    return public(row, state)
+        link = db.execute(
+            """SELECT t.conversation FROM chat_renames c JOIN turns t ON t.id=c.turn_id
+               WHERE c.job_id=? AND t.owner=?""",
+            (job_id, user.owner),
+        ).fetchone()
+    return {**public(row, state), "conversation_id": link[0] if link else None}
 
 
 def claim(state, target):

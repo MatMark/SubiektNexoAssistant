@@ -231,3 +231,75 @@ def test_expired_previews_and_approvals(client):
     for path in (first, second):
         assert client.get(path, headers=OP).json()["status"] == "expired"
         assert decide(client, path).status_code == 409
+
+
+def conversation(client, monkeypatch):
+    product = {"id": 1, "symbol": "B1", "name": "Balsam"}
+    with monkeypatch.context() as patch:
+        patch.setattr(orchestrator, "invoke", AsyncMock(return_value={"rows": [product]}))
+        return client.post("/api/chat", json={"question": "B1"}, headers=OP).json()[
+            "conversation_id"
+        ]
+
+
+@pytest.mark.parametrize("outcome", ["saved", "conflict", "rejected", "unknown", "expired"])
+def test_chat_receipt_and_final_result(client, monkeypatch, outcome):
+    cid = conversation(client, monkeypatch)
+    history = "/api/conversations/" + cid
+    path = draft(client)
+    assert "renames" not in client.get(history, headers=OP).json()[0]
+    decision = {"approve": True, "conversation_id": cid}
+    accepted = client.post(path + "/decision", json=decision, headers=OP).json()
+    assert accepted["conversation_id"] == cid
+    assert client.post(path + "/decision", json=decision, headers=OP).status_code == 409
+
+    def check(status):
+        turn = client.get(history, headers=OP).json()[0]
+        assert turn["renames"] == [
+            {
+                "id": accepted["id"],
+                "status": status,
+                "symbol": "B1",
+                "old_name": "Balsam",
+                "new_name": "Balsam 200 ml",
+            }
+        ]
+        assert turn["evidence"][0]["data"]["rows"][0]["name"] == "Balsam"
+
+    check("approved")
+    if outcome != "expired":
+        job = take(client)
+        check("running")
+    if outcome in ("expired", "unknown"):
+        with app.state.store.connect() as db:
+            db.execute("UPDATE renames SET expires=0")
+    else:
+        url = f"/api/sfera/{job['id']}/result"
+        assert client.post(url, headers=WORKER, json={"status": outcome}).status_code == 200
+    check(outcome)
+    assert client.get(history, headers=DOCS).status_code == 404
+    assert take(client) is None
+
+
+def test_rename_link_requires_owned_chat_and_does_not_restore_it(client, monkeypatch):
+    cid = conversation(client, monkeypatch)
+    other = conversation(client, monkeypatch)
+    path = draft(client)
+    history = "/api/conversations/" + cid
+    with app.state.store.connect() as db:
+        db.execute("UPDATE turns SET owner='other' WHERE conversation=?", (other,))
+    for chat_id in (other, "00000000-0000-0000-0000-000000000000"):
+        decision = {"approve": True, "conversation_id": chat_id}
+        assert client.post(path + "/decision", json=decision, headers=OP).status_code == 404
+        assert take(client) is None
+    decision = {"approve": True, "conversation_id": cid}
+    assert client.post(path + "/decision", json=decision, headers=OP).status_code == 200
+    job = take(client)
+    assert client.delete(history, headers=OP).status_code == 204
+    url = f"/api/sfera/{job['id']}/result"
+    assert client.post(url, headers=WORKER, json={"status": "saved"}).status_code == 200
+    assert client.get(history, headers=OP).status_code == 404
+    assert client.get(path, headers=OP).json()["conversation_id"] is None
+    assert client.get(path, headers=OP).json()["status"] == "saved"
+    new = conversation(client, monkeypatch)
+    assert "renames" not in client.get("/api/conversations/" + new, headers=OP).json()[0]

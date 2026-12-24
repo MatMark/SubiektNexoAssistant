@@ -54,25 +54,45 @@ flowchart TB
 
 Wpisanie samego symbolu z literami i cyframi (np. `PEFLEUR15`) uruchamia bezpośrednio
 odczyt `products` przez MCP ERP. FastAPI pokazuje nazwę i ceny z kartoteki.
-Tak samo działa rozpoznane polecenie zmiany nazwy. Pozostałe pytania przechodzą
-przez model według poniższego schematu.
+Tak samo działa rozpoznane polecenie zmiany nazwy lub dopytanie o cenę jednego
+produktu. Pozostałe pytania przechodzą przez model według poniższego schematu.
 
 1. Vue wysyła pytanie, źródło i opcjonalny identyfikator rozmowy do `POST /api/chat`.
    FastAPI sprawdza token, odczytuje do trzech poprzednich tur z SQLite i pobiera
    z MCP katalog narzędzi dostępnych dla tej roli i źródła.
-2. FastAPI wysyła kontekst i opisy narzędzi do modelu. Model może odpowiedzieć
-   od razu, poprosić o szczegóły albo wskazać do trzech wywołań. Backend sprawdza
-   nazwy i argumenty przed wysłaniem żądań do MCP.
-3. **Dane firmy.** MCP ERP wykonuje ustalony, parametryzowany odczyt SQL. Dla
-   `stock` i `turnover` backend formatuje liczby bezpośrednio z wierszy MCP.
-   Dla pozostałych odczytów model dostaje do dziesięciu wierszy na wywołanie.
+2. FastAPI wysyła kontekst i opisy narzędzi do modelu. Model wskazuje do trzech
+   wywołań. Backend sprawdza nazwy i argumenty przed wysłaniem żądań do MCP.
+   Jeśli model zwróci sam tekst, aplikacja poprosi o szczegóły.
+3. **Dane firmy.** MCP ERP wykonuje ustalony, parametryzowany odczyt SQL.
+   Dla wszystkich sześciu narzędzi backend formatuje wyniki bezpośrednio
+   z wierszy MCP. W tabeli pod odpowiedzią można sprawdzić dane i zastosowane filtry.
 4. **Dokumentacja.** Jednorazowy importer przygotowuje indeks z `data/docs`.
    Przy pytaniu MCP Knowledge tworzy wektor E5, łączy wyniki wyszukiwania
    tekstowego i wektorowego, po czym zwraca fragmenty wraz ze źródłami.
-   FastAPI przekazuje je modelowi do opracowania odpowiedzi.
+   Dla pytań o samą dokumentację FastAPI przekazuje pytanie i znalezione fragmenty
+   modelowi do opracowania odpowiedzi. Przy jednoczesnym odczycie ERP aplikacja
+   pokazuje raport biznesowy i osobno fragmenty dokumentacji.
 5. FastAPI zapisuje udaną turę z wynikami narzędzi w SQLite. Vue wyświetla
    odpowiedź, tabele i fragmenty źródeł. Audyt rejestruje również błędy.
    Lista rozmów, wyszukiwanie tytułów i usuwanie historii działają bez modelu i MCP.
+
+### Jak sprawdzić odpowiedź
+
+| Sytuacja | Zachowanie aplikacji |
+| --- | --- |
+| Brak wywołania narzędzia | Prośba o doprecyzowanie. Tekst modelu nie trafia do odpowiedzi ani historii. |
+| Pusty wynik | Komunikat o braku pasujących pozycji dla podanych filtrów. |
+| Brak pola w danych | Backend wyświetla dostępne wartości. Przy pytaniu o kategorię produktu sygnalizuje, że odczyt jej nie zawiera. |
+| Ponowne pytanie o cenę | Backend ponownie pobiera dane. Wcześniejsza cena pozostaje w historii poprzedniej tury. |
+| Awaria MCP lub nieprawidłowe wywołanie | Błąd żądania i wpis w audycie. Aplikacja nie uzupełnia wyniku z pamięci modelu. |
+| Dokumentacja bez pasujących fragmentów | Komunikat o braku wyników bez generowania odpowiedzi. |
+
+Model nadal może wybrać błędny filtr, okres lub narzędzie. Sprawdź parametry
+w tabeli, zwłaszcza daty, walutę i magazyn. Gdy potrzebujesz wyłącznie danych
+firmowych, wybierz **Subiekt nexo**. W trybie **Wszystkie źródła** backend
+rozpoznaje pytania o dokumentację m.in. po słowach „SDK” i „dokumentacja”.
+Jeśli pytanie zostanie błędnie rozpoznane, wybierz **Dokumentacja**.
+Wygenerowaną odpowiedź RAG porównaj z widocznymi fragmentami źródeł.
 
 ### Zmiana nazwy produktu
 
@@ -180,8 +200,11 @@ portu udostępnionego wyłącznie na lokalnym komputerze.
 Przy użyciu innego dostawcy zgodnego z [Chat Completions z narzędziami](https://docs.ollama.com/api/openai-compatibility)
 ustaw `LLM_BASE_URL` z końcówką `/v1`, `LLM_MODEL` i opcjonalnie `LLM_API_KEY`,
 po czym uruchom `docker compose up -d --build --wait api`.
-Zmiana dostawcy przekazuje mu pytania, kontekst do trzech poprzednich tur,
-fragmenty dokumentacji i maksymalnie dziesięć wierszy na wywołanie ERP.
+Zmiana dostawcy przekazuje mu pytania, kontekst do trzech poprzednich tur
+(pytania, nazwy i parametry wywołań oraz jednoznacznie ustalony symbol produktu)
+i fragmenty dokumentacji przy generowaniu odpowiedzi RAG. Dane klienta mogą
+wystąpić w pytaniach lub filtrach. Pełne wyniki ERP i tekst poprzednich
+odpowiedzi pozostają po stronie aplikacji.
 Używaj zewnętrznego API tylko po uzyskaniu zgody na taki przepływ danych.
 
 ### Wariant z logowaniem Windows do SQL Server
@@ -288,9 +311,8 @@ dostępne w danej turze. Wybór źródła nie rozszerza uprawnień tokenu i nie 
 kontekstu wcześniejszych tur. Pole `evidence` zawiera
 narzędzia, argumenty i źródłowe wyniki. Pusta lista oznacza odpowiedź bez pobrania źródeł.
 Backend dopuszcza do trzech wywołań w jednej turze, sprawdza ich nazwy, uprawnienia
-i schematy argumentów. Model wybiera narzędzie i parametry. Przy `stock` i `turnover`
-backend formatuje bezpośrednio wszystkie wiersze MCP, bez ponownego generowania
-liczb przez model. Pozostałe narzędzia dostarczają modelowi kontekst do odpowiedzi.
+i schematy argumentów. [Reguły prezentacji wyników](#jak-sprawdzić-odpowiedź)
+obowiązują także przy kontynuowaniu wcześniejszej rozmowy.
 Historia z wynikami MCP pozostaje w niezaszyfrowanej bazie
 SQLite w wolumenie `history` lub w `local/chat.sqlite` na Windows. Ogranicz dostęp do tych plików.
 Usunięcie rozmowy kasuje wszystkie jej pytania, odpowiedzi i zapisane wyniki MCP z historii.

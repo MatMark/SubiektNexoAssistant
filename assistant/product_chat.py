@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 
-from assistant.reports import number
+from assistant.reports import product_line
 
 SYMBOL = r"[\w.-]{1,100}"
 RENAME = re.compile(
@@ -17,6 +17,11 @@ DETAILS = re.compile(
     r"(?:podaj|pokaż|wyświetl)\s+(?:jego\s+)?dane(?:\s+produktu)?[.?]?", re.IGNORECASE
 )
 HOW = re.compile(r"jak (?:to zmienić|zmienić nazwę)\??", re.IGNORECASE)
+PRICE = re.compile(
+    r"(?:a\s+)?(?:ile kosztuje|po ile jest|(?:jaka jest |podaj )?(?:jego |jej )?cen[aę])"
+    r"(?: (?:netto|brutto))?(?: (?:produkt(?:u)? |towar(?:u)? )?([\w.-]+))?[?]?",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -71,7 +76,10 @@ def parse(question, history):
                 name = name[1:-1].strip()
                 break
         return Lookup(symbol, True, name or None, product_id)
-    if DETAILS.fullmatch(question) or HOW.fullmatch(question):
+    price = PRICE.fullmatch(question)
+    if price and price[1] and (code := bare_symbol(price[1])):
+        return Lookup(code)
+    if DETAILS.fullmatch(question) or HOW.fullmatch(question) or (price and not price[1]):
         symbol, product_id = previous_product(history)
         if symbol:
             return Lookup(symbol, bool(HOW.fullmatch(question)), product_id=product_id)
@@ -93,12 +101,7 @@ def reply(lookup, data, can_rename):
         # Kilka cenników może dotyczyć tego samego produktu.
         item["data"] = {**data, "rows": rows}
         product = rows[0]
-        text = f"**{product['symbol']}** — {product['name']}"
-        if len(rows) == 1 and product.get("net") is not None and product.get("gross") is not None:
-            text += (
-                f"\nCena netto {number(product['net'], 2)} {product['currency']}, "
-                f"brutto {number(product['gross'], 2)} {product['currency']}."
-            )
+        text = "\n".join(product_line(row) for row in rows)
         if lookup.rename:
             if not can_rename:
                 text += "\nZmiany są wyłączone w API. Sprawdź SFERA_WRITES i uruchom ponownie usługę api."
